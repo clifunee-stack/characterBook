@@ -564,4 +564,444 @@
         "샌디", "드로니", "키튼", "스쿨비", "스푸키", "캡", "클리니",
         "포스티", "틴틴", "맥스", "믹키", "포크", "덤푸", "브루너",
         "데이지", "로즈&마리", "머스티", "미니", "베니", "로디", "브루니",
-        "트랙
+        "트랙키", "후퍼", "테리", "타이탄", "리프티", "캠프", "원더",
+        "포처", "트리노", "마린", "씨씨", "레키,레티,레피", "캐리"
+      ]
+    },
+    tayo: {
+      badge: "TAYO THE LITTLE BUS",
+      title: "꼬마버스 타요와 친구들 도감",
+      badgeColor: "#0284c7",
+      titleColor: "#0369a1",
+      cols: 4,
+      chars: [
+        "타요 (120)", "로기 (1000)", "라니 (02)", "가니 (1339)",
+        "씨투", "하나", "누리", "패트",
+        "루키", "프랭크", "앨리스", "에어",
+        "봉봉", "토토", "하트", "포코"
+      ]
+    },
+    superwings: {
+      badge: "SUPER WINGS",
+      title: "출동! 슈퍼윙스 캐릭터 도감",
+      badgeColor: "#dc2626",
+      titleColor: "#991b1b",
+      cols: 4,
+      chars: [
+        "호기", "아름", "도니", "재롬",
+        "봉반장", "미나", "주주", "다롬",
+        "코보", "네오", "피구", "아스트라",
+        "에이스", "로이", "티노", "골든보이"
+      ]
+    },
+    custom: {
+      badge: "CHARACTER DICTIONARY",
+      title: "우리 아이 만화 캐릭터 도감",
+      badgeColor: "#7c3aed",
+      titleColor: "#4c1d95",
+      cols: 4,
+      chars: [
+        "캐릭터 1", "캐릭터 2", "캐릭터 3", "캐릭터 4",
+        "캐릭터 5", "캐릭터 6", "캐릭터 7", "캐릭터 8",
+        "캐릭터 9", "캐릭터 10", "캐릭터 11", "캐릭터 12"
+      ]
+    }
+  };
+
+  const grid = document.getElementById('characterGrid');
+  const singleImageInput = document.getElementById('singleImageInput');
+  const bulkImageInput = document.getElementById('bulkImageInput');
+  let activePhotoBox = null;
+  let swapFirstCard = null;
+  let currentCols = 7;
+
+  function showToast(msg) {
+    const toast = document.getElementById('toastMsg');
+    toast.innerText = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+
+  // 실시간 A4 출력 행수 및 한 장 채움 계산기
+  function updateA4Metrics() {
+    const totalCards = grid.children.length;
+    const currentRows = Math.ceil(totalCards / currentCols) || 1;
+    const canvasEl = document.getElementById('captureArea');
+    const a4TargetHeight = canvasEl.offsetWidth * 1.414; // A4 세로 정확한 비율 높이
+    const actualHeight = canvasEl.scrollHeight;
+
+    // A4 1장에 들어가는 최대 권장 행수 계산
+    const maxRowsMap = { 4: 5, 5: 6, 6: 7, 7: 8 };
+    const recommendedMaxRows = maxRowsMap[currentCols] || 7;
+    const maxCardsInOnePage = recommendedMaxRows * currentCols;
+
+    const rowInfo = document.getElementById('a4RowInfo');
+    const capInfo = document.getElementById('a4CapInfo');
+    const statusBar = document.getElementById('a4StatusBar');
+    const cutLine = document.getElementById('a4CutLine');
+
+    rowInfo.innerText = `📄 현재 ${totalCards}개 (${currentRows}행) / ${currentCols}열`;
+
+    if (actualHeight > a4TargetHeight + 10) {
+      statusBar.classList.add('over-limit');
+      capInfo.innerText = `⚠️ A4 1장 초과 (권장 최대 ${recommendedMaxRows}행)`;
+      cutLine.style.display = 'block';
+      cutLine.style.top = `${a4TargetHeight}px`;
+    } else {
+      statusBar.classList.remove('over-limit');
+      const remainCards = Math.max(0, maxCardsInOnePage - totalCards);
+      capInfo.innerText = `✅ A4 1장 출력 적합 (여유 ${remainCards}칸)`;
+      cutLine.style.display = 'none';
+    }
+  }
+
+  function createCardElement(name, idx, imgSrc = null) {
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'delete-btn';
+    delBtn.innerHTML = '×';
+    delBtn.onclick = (e) => {
+      e.stopPropagation();
+      card.remove();
+      updateA4Metrics();
+    };
+
+    const photoBox = document.createElement('div');
+    const colorClass = colors[idx % colors.length];
+    photoBox.className = `photo-box ${colorClass}`;
+
+    if (imgSrc) {
+      photoBox.innerHTML = `<img src="${imgSrc}" alt="캐릭터">`;
+      photoBox.style.backgroundColor = '#ffffff';
+    } else {
+      photoBox.innerHTML = `<span class="photo-placeholder">+</span>`;
+    }
+
+    card.onclick = () => {
+      if (document.body.classList.contains('swap-mode')) {
+        handleSwapClick(card);
+      }
+    };
+
+    photoBox.onclick = (e) => {
+      if (document.body.classList.contains('delete-mode') || document.body.classList.contains('swap-mode')) {
+        return;
+      }
+      e.stopPropagation();
+      activePhotoBox = photoBox;
+      singleImageInput.click();
+    };
+
+    const nameDiv = document.createElement('div');
+    nameDiv.className = 'char-name';
+    if (name.length >= 6) nameDiv.classList.add('long-text');
+    nameDiv.contentEditable = true;
+    nameDiv.innerText = name;
+    nameDiv.oninput = () => {
+      if (nameDiv.innerText.length >= 6) nameDiv.classList.add('long-text');
+      else nameDiv.classList.remove('long-text');
+    };
+
+    card.appendChild(delBtn);
+    card.appendChild(photoBox);
+    card.appendChild(nameDiv);
+    return card;
+  }
+
+  function handleSwapClick(clickedCard) {
+    if (!swapFirstCard) {
+      swapFirstCard = clickedCard;
+      clickedCard.classList.add('swap-selected');
+      showToast('바꿀 두 번째 사진을 터치하세요');
+    } else if (swapFirstCard === clickedCard) {
+      clickedCard.classList.remove('swap-selected');
+      swapFirstCard = null;
+    } else {
+      const box1 = swapFirstCard.querySelector('.photo-box');
+      const box2 = clickedCard.querySelector('.photo-box');
+
+      const tempHTML = box1.innerHTML;
+      const tempBg = box1.style.backgroundColor;
+
+      box1.innerHTML = box2.innerHTML;
+      box1.style.backgroundColor = box2.style.backgroundColor;
+
+      box2.innerHTML = tempHTML;
+      box2.style.backgroundColor = tempBg;
+
+      swapFirstCard.classList.remove('swap-selected');
+      swapFirstCard = null;
+      showToast('사진 위치가 맞바뀌었습니다!');
+    }
+  }
+
+  function triggerBulkUpload() {
+    resetModes();
+    bulkImageInput.click();
+  }
+
+  bulkImageInput.addEventListener('change', async function(e) {
+    const files = Array.from(e.target.files);
+    if (!files.length) return;
+
+    while (grid.children.length < files.length) {
+      addNewCard(false);
+    }
+
+    const cards = Array.from(grid.children);
+    for (let i = 0; i < files.length; i++) {
+      const dataUrl = await readFileAsCompressedDataURL(files[i]);
+      const photoBox = cards[i].querySelector('.photo-box');
+      photoBox.innerHTML = `<img src="${dataUrl}" alt="캐릭터">`;
+      photoBox.style.backgroundColor = '#ffffff';
+    }
+
+    bulkImageInput.value = '';
+    updateA4Metrics();
+    showToast(`${files.length}장의 사진이 순서대로 들어갔습니다!`);
+  });
+
+  singleImageInput.addEventListener('change', async function(e) {
+    const file = e.target.files[0];
+    if (file && activePhotoBox) {
+      const dataUrl = await readFileAsCompressedDataURL(file);
+      activePhotoBox.innerHTML = `<img src="${dataUrl}" alt="캐릭터">`;
+      activePhotoBox.style.backgroundColor = '#ffffff';
+    }
+    singleImageInput.value = '';
+  });
+
+  function readFileAsCompressedDataURL(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement('canvas');
+          const maxDim = 400;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+            else { w = Math.round(w * maxDim / h); h = maxDim; }
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/png'));
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function saveDraft() {
+    try {
+      const cardsData = Array.from(grid.children).map(card => {
+        const img = card.querySelector('.photo-box img');
+        const name = card.querySelector('.char-name').innerText;
+        return { name: name, imgSrc: img ? img.src : null };
+      });
+
+      const draftData = {
+        badge: document.getElementById('docBadge').innerText,
+        badgeColor: document.getElementById('docBadge').style.backgroundColor,
+        title: document.getElementById('docTitle').innerText,
+        titleColor: document.getElementById('docTitle').style.color,
+        watermark: document.getElementById('docWatermark').innerText,
+        cols: currentCols,
+        cards: cardsData
+      };
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(draftData));
+      showToast('💾 현재 작업 내용이 임시저장 되었습니다!');
+    } catch (err) {
+      alert('사진 용량이 커서 일부 저장이 제한되었습니다. 불필요한 카드를 줄인 뒤 다시 눌러주세요.');
+    }
+  }
+
+  function loadDraftIfExists() {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) return false;
+    try {
+      const data = JSON.parse(saved);
+      const badgeEl = document.getElementById('docBadge');
+      const titleEl = document.getElementById('docTitle');
+      const waterEl = document.getElementById('docWatermark');
+
+      badgeEl.innerText = data.badge;
+      if (data.badgeColor) badgeEl.style.backgroundColor = data.badgeColor;
+      titleEl.innerText = data.title;
+      if (data.titleColor) titleEl.style.color = data.titleColor;
+      if (data.watermark) waterEl.innerText = data.watermark;
+
+      grid.innerHTML = '';
+      data.cards.forEach((item, idx) => {
+        grid.appendChild(createCardElement(item.name, idx, item.imgSrc));
+      });
+      setColumns(data.cols || 7);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function loadPreset(key, tabElement) {
+    if (tabElement) {
+      if (!confirm('다른 만화 도감으로 바꿀까요? 저장하지 않은 사진은 초기화됩니다.')) return;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      tabElement.classList.add('active');
+    }
+
+    resetModes();
+    const data = presets[key];
+    const badgeEl = document.getElementById('docBadge');
+    const titleEl = document.getElementById('docTitle');
+
+    badgeEl.innerText = data.badge;
+    badgeEl.style.backgroundColor = data.badgeColor;
+    titleEl.innerText = data.title;
+    titleEl.style.color = data.titleColor;
+
+    grid.innerHTML = '';
+    data.chars.forEach((name, idx) => {
+      grid.appendChild(createCardElement(name, idx));
+    });
+    setColumns(data.cols);
+  }
+
+  function setColumns(cols) {
+    currentCols = cols;
+    grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    grid.className = `grid-container cols-${cols}`;
+    document.querySelectorAll('.col-btn').forEach(b => b.classList.remove('active'));
+    const activeColBtn = document.getElementById(`col${cols}`);
+    if (activeColBtn) activeColBtn.classList.add('active');
+    setTimeout(updateA4Metrics, 30);
+  }
+
+  function addNewCard(shouldScroll = true) {
+    const currentCount = grid.children.length;
+    const newCard = createCardElement(`캐릭터 ${currentCount + 1}`, currentCount);
+    grid.appendChild(newCard);
+    updateA4Metrics();
+    if (shouldScroll) {
+      newCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function resetModes() {
+    document.body.classList.remove('delete-mode', 'swap-mode');
+    document.getElementById('delModeBtn').classList.remove('del-active');
+    document.getElementById('delModeBtn').innerText = '🗑️ 삭제 모드';
+    document.getElementById('swapModeBtn').classList.remove('swap-active');
+    document.getElementById('swapModeBtn').innerText = '🔄 위치 바꾸기';
+    if (swapFirstCard) {
+      swapFirstCard.classList.remove('swap-selected');
+      swapFirstCard = null;
+    }
+  }
+
+  function toggleSwapMode() {
+    const isSwap = document.body.classList.contains('swap-mode');
+    resetModes();
+    if (!isSwap) {
+      document.body.classList.add('swap-mode');
+      const btn = document.getElementById('swapModeBtn');
+      btn.classList.add('swap-active');
+      btn.innerText = '✅ 바꾸기 종료';
+      showToast('위치를 바꿀 첫 번째 사진을 터치하세요');
+    }
+  }
+
+  function toggleDeleteMode() {
+    const isDel = document.body.classList.contains('delete-mode');
+    resetModes();
+    if (!isDel) {
+      document.body.classList.add('delete-mode');
+      const btn = document.getElementById('delModeBtn');
+      btn.classList.add('del-active');
+      btn.innerText = '✅ 삭제 종료';
+    }
+  }
+
+  async function captureHighResCanvas() {
+    resetModes();
+    const placeholders = document.querySelectorAll('.photo-placeholder');
+    const cutLine = document.getElementById('a4CutLine');
+    const prevCutDisplay = cutLine.style.display;
+
+    placeholders.forEach(p => p.style.visibility = 'hidden');
+    cutLine.style.display = 'none';
+
+    const target = document.getElementById('captureArea');
+    const canvas = await html2canvas(target, {
+      scale: 3,
+      useCORS: true,
+      backgroundColor: '#fffdf5'
+    });
+
+    placeholders.forEach(p => p.style.visibility = 'visible');
+    cutLine.style.display = prevCutDisplay;
+    return canvas;
+  }
+
+  async function exportToImage() {
+    showToast('📸 고화질 이미지를 생성 중입니다...');
+    const canvas = await captureHighResCanvas();
+    const dataUrl = canvas.toDataURL('image/png');
+    const container = document.getElementById('resultImgContainer');
+    container.innerHTML = `<img src="${dataUrl}" alt="완성된 도감">`;
+    document.getElementById('resultModal').classList.add('show');
+  }
+
+  async function exportToPDF() {
+    showToast('📄 A4 출력용 PDF를 생성 중입니다...');
+    const canvas = await captureHighResCanvas();
+    const imgData = canvas.toDataURL('image/jpeg', 0.95);
+
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+
+    const imgWidth = pageWidth;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+    if (imgHeight > pageHeight) {
+      const ratio = pageHeight / imgHeight;
+      const finalWidth = imgWidth * ratio;
+      const xOffset = (pageWidth - finalWidth) / 2;
+      pdf.addImage(imgData, 'JPEG', xOffset, 0, finalWidth, pageHeight);
+    } else {
+      pdf.addImage(imgData, 'JPEG', 0, 0, imgWidth, imgHeight);
+    }
+
+    const rawTitle = document.getElementById('docTitle').innerText.trim() || '캐릭터도감';
+    const safeFileName = rawTitle.replace(/[^a-zA-Z0-9가-힣\s]/g, '').trim() + '.pdf';
+    pdf.save(safeFileName);
+    showToast('📄 PDF 파일이 다운로드되었습니다!');
+  }
+
+  function closeModal() {
+    document.getElementById('resultModal').classList.remove('show');
+  }
+
+  window.addEventListener('resize', updateA4Metrics);
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const restored = loadDraftIfExists();
+    if (restored) {
+      showToast('💾 임시저장된 도감을 불러왔습니다!');
+    } else {
+      loadPreset('poli', null);
+    }
+  });
+</script>
+
+</body>
+</html>
