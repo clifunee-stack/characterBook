@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="도감 메이커">
     <meta name="theme-color" content="#2563eb">
-    <title> 캐릭터 도감 </title>
+    <title>범용 캐릭터 도감 & 노래북 메이커</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Jua (귀여운 제목용) & Noto Sans KR (본문용) -->
@@ -22,10 +22,20 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
     <style>
+        html, body {
+            height: 100%;
+            min-height: 100vh;
+            min-height: 100dvh;
+            margin: 0;
+            padding: 0;
+        }
         body {
             font-family: 'Noto Sans KR', sans-serif;
             background-color: #f1f5f9;
             color: #1e293b;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
             padding-top: env(safe-area-inset-top);
             padding-left: env(safe-area-inset-left);
             padding-right: env(safe-area-inset-right);
@@ -37,6 +47,21 @@
             padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
         }
 
+        /* 메인 워크스페이스 및 좌우 패널 높이 붕괴(height: 0) 방지 */
+        #main-workspace {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+        }
+        #aside-panel {
+            min-height: 0;
+        }
+        #preview-wrapper {
+            flex: 1 1 auto;
+            min-height: 0;
+            min-width: 0;
+        }
+
         /* 전용 드래그 핸들 터치 스크롤 간섭 방지 */
         .drag-handle-touch {
             touch-action: none;
@@ -44,21 +69,39 @@
             -webkit-user-select: none;
         }
 
-        /* 모바일 전용 3단 뷰 전환 (<= 960px) */
-        @media (max-width: 960px) {
-            body.mobile-view-cards #aside-panel {
+        /* 데스크톱(> 960px)에서는 좌측 설정 패널과 우측 미리보기가 항상 나란히 표시되도록 강제 */
+        @media (min-width: 961px) {
+            #main-workspace {
+                flex-direction: row !important;
+            }
+            #aside-panel {
                 display: flex !important;
-                max-height: none !important;
+                height: 100% !important;
+                max-height: 100% !important;
+            }
+            #preview-wrapper {
+                display: flex !important;
                 height: 100% !important;
             }
-            body.mobile-view-cards #preview-wrapper {
+            .mobile-only-nav {
                 display: none !important;
             }
+        }
+
+        /* 모바일 전용 3단 뷰 전환 (<= 960px) */
+        @media (max-width: 960px) {
+            #main-workspace {
+                flex-direction: column !important;
+                padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
+            }
+            body.mobile-view-cards #aside-panel,
             body.mobile-view-design #aside-panel {
                 display: flex !important;
+                flex: 1 1 auto !important;
                 max-height: none !important;
                 height: 100% !important;
             }
+            body.mobile-view-cards #preview-wrapper,
             body.mobile-view-design #preview-wrapper {
                 display: none !important;
             }
@@ -67,15 +110,8 @@
             }
             body.mobile-view-preview #preview-wrapper {
                 display: flex !important;
+                flex: 1 1 auto !important;
                 height: 100% !important;
-            }
-            #main-workspace {
-                padding-bottom: calc(6.75rem + env(safe-area-inset-bottom));
-            }
-        }
-        @media (min-width: 961px) {
-            .mobile-only-nav {
-                display: none !important;
             }
         }
 
@@ -142,13 +178,22 @@
 
         /* 인쇄 전용 미디어 쿼리 */
         @media print {
-            body {
+            html, body {
+                height: auto !important;
+                min-height: 0 !important;
+                overflow: visible !important;
+                display: block !important;
                 background: none !important;
                 margin: 0 !important;
                 padding: 0 !important;
             }
             .no-print {
                 display: none !important;
+            }
+            #main-workspace {
+                display: block !important;
+                padding: 0 !important;
+                overflow: visible !important;
             }
             #preview-wrapper {
                 padding: 0 !important;
@@ -157,6 +202,7 @@
                 overflow: visible !important;
                 display: block !important;
                 width: 100% !important;
+                height: auto !important;
             }
             #sheets-container {
                 transform: none !important;
@@ -182,7 +228,7 @@
         }
     </style>
 </head>
-<body class="h-[100dvh] flex flex-col overflow-hidden mobile-view-cards">
+<body class="h-screen min-h-[100dvh] flex flex-col overflow-hidden mobile-view-cards">
 
     <!-- 상단 내비게이션 바 -->
     <header class="no-print bg-white border-b border-slate-200 px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 z-20 shrink-0">
@@ -269,10 +315,10 @@
     <input type="file" id="quick-single-photo-input" accept="image/*" class="hidden" onchange="handleQuickSinglePhotoSelected(event)">
 
     <!-- 메인 워크스페이스 (좌측 컨트롤 패널 + 우측 미리보기) -->
-    <div id="main-workspace" class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+    <div id="main-workspace" class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
         
         <!-- 좌측 설정 및 일괄 등록 패널 -->
-        <aside id="aside-panel" class="no-print w-full lg:w-[380px] xl:w-[410px] bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col shrink-0 max-h-[45vh] lg:max-h-full overflow-hidden">
+        <aside id="aside-panel" class="no-print w-full lg:w-[380px] xl:w-[410px] min-h-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col shrink-0">
             
             <!-- 데스크톱/패널 상단 탭 메뉴 -->
             <div id="aside-top-tabs" class="flex border-b border-slate-200 bg-slate-50 shrink-0">
@@ -548,7 +594,7 @@
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-[11px] text-slate-500">💡 우측 <strong class="text-slate-700">≡ 손잡이</strong>를 잡고 위아래로 끌어 순서 이동</span>
                         <button onclick="confirmClearAll()" class="py-1 px-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-md text-[11px] font-medium flex items-center gap-1 shrink-0">
-                            <i data-lucide="trash-2" class="w-3 h-3"></i> 초기화
+                            <i data-lucide="trash-2" class="w-3 h-3"></i> 전체 비우기
                         </button>
                     </div>
 
@@ -562,7 +608,7 @@
         </aside>
 
         <!-- 우측 실시간 A4/A5 미리보기 캔버스 -->
-        <main id="preview-wrapper" class="flex-1 bg-slate-200/80 overflow-auto p-3 sm:p-8 flex flex-col items-center relative">
+        <main id="preview-wrapper" class="flex-1 min-h-0 min-w-0 bg-slate-200/80 overflow-auto p-3 sm:p-8 flex flex-col items-center relative">
             
             <!-- 상단 줌 & 페이지 인포 컨트롤 바 -->
             <div class="no-print sticky top-0 z-10 mb-3 sm:mb-4 bg-white/95 backdrop-blur-md px-3 sm:px-4 py-2 rounded-2xl sm:rounded-full shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-xs max-w-full">
@@ -986,6 +1032,45 @@
             return false;
         }
 
+        function pushHistory() {
+            try {
+                state.history.push(JSON.stringify(state.cards));
+                if (state.history.length > 25) {
+                    state.history.shift();
+                }
+                updateUndoButton();
+            } catch (e) {
+                console.warn('히스토리 스냅샷 저장 생략:', e);
+            }
+        }
+
+        function setupDragAndDropZone() {
+            const dropzone = document.getElementById('bulk-dropzone');
+            if (!dropzone) return;
+
+            ['dragenter', 'dragover'].forEach(evtName => {
+                dropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropzone.classList.add('drag-over');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(evtName => {
+                dropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropzone.classList.remove('drag-over');
+                });
+            });
+
+            dropzone.addEventListener('drop', (e) => {
+                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    handleBulkFiles(e.dataTransfer.files);
+                }
+            });
+        }
+
         function undoLastAction() {
             if (state.history.length === 0) return;
             const prevSnapshot = state.history.pop();
@@ -1133,7 +1218,9 @@
         // ==========================================
         window.onload = function () {
             registerInlinePWAManifest();
-            lucide.createIcons();
+            if (window.lucide) {
+                lucide.createIcons();
+            }
             setupDragAndDropZone();
 
             // 이전 자동 저장 데이터가 있으면 복구하고, 없으면 기본 폴리 프리셋 로드
@@ -1146,12 +1233,18 @@
                 loadPresetTemplate('poli', true);
             }
 
-            // 모바일 화면에서는 초기 탭을 카드 목록으로 동기화
+            // 화면 크기에 맞춰 초기 뷰 및 줌 배율 설정
             if (window.innerWidth <= 960) {
                 switchMobileView('cards');
             } else {
                 fitZoomToScreen();
             }
+
+            window.addEventListener('resize', () => {
+                if (window.innerWidth > 960 && !state.isFullZoom) {
+                    fitZoomToScreen();
+                }
+            });
 
             // 키보드 단축키 Ctrl+Z / Cmd+Z 실행 취소 지원
             window.addEventListener('keydown', (e) => {
