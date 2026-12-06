@@ -11,7 +11,7 @@
     <title>범용 캐릭터 도감 & 노래북 메이커</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Jua (귀여운 제목용) & Noto Sans KR (본문용) -->
+    <!-- Google Fonts: Jua & Noto Sans KR -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -19,47 +19,125 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <!-- html2canvas & jsPDF for high-res export -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
     <style>
-        html, body {
-            height: 100%;
-            min-height: 100vh;
-            min-height: 100dvh;
+        /* =========================================================
+           1. 순수 CSS 기본 레이아웃 & 폴백 (Tailwind 미로드/iframe 대응)
+           ========================================================= */
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        html {
+            min-height: 100%;
             margin: 0;
             padding: 0;
+            background-color: #f1f5f9;
         }
         body {
-            font-family: 'Noto Sans KR', sans-serif;
+            font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
             background-color: #f1f5f9;
             color: #1e293b;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+        .font-jua {
+            font-family: 'Jua', 'Noto Sans KR', sans-serif;
+        }
+
+        /* 상단 헤더 기본 스타일 */
+        .app-header {
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 0.6rem 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+        }
+
+        /* 메인 2단 레이아웃 (h-screen/overflow-hidden 제거하여 높이 붕괴 원천 차단) */
+        .app-shell {
+            display: flex;
+            flex-direction: row;
+            align-items: stretch;
+            width: 100%;
+            min-height: calc(100vh - 58px);
+        }
+
+        .sidebar-panel {
+            width: 390px;
+            max-width: 100%;
+            background: #ffffff;
+            border-right: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        .preview-area {
+            flex: 1 1 auto;
+            min-width: 0;
+            min-height: 600px;
+            background-color: #e2e8f0;
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: auto;
+        }
+
+        /* 인쇄 용지 규격 및 순수 CSS 폴백 정의 */
+        .print-sheet, .sheet-page {
+            background: #ffffff;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08);
+            margin: 0 auto 2rem auto;
+            position: relative;
             display: flex;
             flex-direction: column;
             overflow: hidden;
-            padding-top: env(safe-area-inset-top);
-            padding-left: env(safe-area-inset-left);
-            padding-right: env(safe-area-inset-right);
-        }
-        .font-jua {
-            font-family: 'Jua', sans-serif;
-        }
-        .safe-bottom-bar {
-            padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+            flex-shrink: 0;
         }
 
-        /* 메인 워크스페이스 및 좌우 패널 높이 붕괴(height: 0) 방지 */
-        #main-workspace {
+        .sheet-A4-portrait { width: 210mm; height: 297mm; min-height: 297mm; }
+        .sheet-A4-landscape { width: 297mm; height: 210mm; min-height: 210mm; }
+        .sheet-A5-portrait { width: 148mm; height: 210mm; min-height: 210mm; }
+        .sheet-A5-landscape { width: 210mm; height: 148mm; min-height: 148mm; }
+
+        .cards-grid {
+            display: grid;
             flex: 1 1 auto;
             min-height: 0;
+            width: 100%;
+        }
+
+        .card-item {
+            position: relative;
             display: flex;
-        }
-        #aside-panel {
-            min-height: 0;
-        }
-        #preview-wrapper {
-            flex: 1 1 auto;
+            flex-direction: column;
+            overflow: hidden;
+            background: #ffffff;
             min-height: 0;
             min-width: 0;
+        }
+
+        .card-style-rounded {
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+        }
+        .card-style-dashed {
+            border: 2px dashed #94a3b8;
+            border-radius: 8px;
+        }
+        .card-style-none {
+            border: none;
+            border-radius: 8px;
         }
 
         /* 전용 드래그 핸들 터치 스크롤 간섭 방지 */
@@ -69,70 +147,53 @@
             -webkit-user-select: none;
         }
 
-        /* 데스크톱(> 960px)에서는 좌측 설정 패널과 우측 미리보기가 항상 나란히 표시되도록 강제 */
-        @media (min-width: 961px) {
-            #main-workspace {
-                flex-direction: row !important;
-            }
-            #aside-panel {
-                display: flex !important;
-                height: 100% !important;
-                max-height: 100% !important;
-            }
-            #preview-wrapper {
-                display: flex !important;
-                height: 100% !important;
-            }
-            .mobile-only-nav {
-                display: none !important;
-            }
+        /* 아이폰 사파리 이미지 길게 누르기(사진에 저장) 보장용 스타일 */
+        .savable-sheet-img {
+            -webkit-touch-callout: default !important;
+            user-select: auto !important;
+            -webkit-user-select: auto !important;
+            pointer-events: auto !important;
         }
 
-        /* 모바일 전용 3단 뷰 전환 (<= 960px) */
-        @media (max-width: 960px) {
-            #main-workspace {
-                flex-direction: column !important;
-                padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
-            }
-            body.mobile-view-cards #aside-panel,
-            body.mobile-view-design #aside-panel {
-                display: flex !important;
-                flex: 1 1 auto !important;
-                max-height: none !important;
-                height: 100% !important;
-            }
-            body.mobile-view-cards #preview-wrapper,
-            body.mobile-view-design #preview-wrapper {
-                display: none !important;
-            }
-            body.mobile-view-preview #aside-panel {
-                display: none !important;
-            }
-            body.mobile-view-preview #preview-wrapper {
-                display: flex !important;
-                flex: 1 1 auto !important;
-                height: 100% !important;
-            }
+        /* 모바일 탭 바 (900px 이하에서만 표시) */
+        .mobile-tab-bar {
+            display: none;
         }
 
-        /* 인쇄 용지 규격 및 스타일 정의 */
-        .print-sheet {
-            background: white;
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-            margin: 0 auto 2rem auto;
-            position: relative;
-            box-sizing: border-box;
-            display: flex;
-            flex-direction: column;
-            transition: all 0.2s ease;
-            overflow: hidden;
+        @media (max-width: 900px) {
+            body {
+                padding-bottom: 118px;
+            }
+            .app-shell {
+                flex-direction: column;
+                min-height: calc(100vh - 170px);
+            }
+            .sidebar-panel {
+                width: 100%;
+                border-right: none;
+                border-bottom: 1px solid #e2e8f0;
+            }
+            .preview-area {
+                width: 100%;
+                padding: 0.75rem;
+            }
+            .mobile-hidden {
+                display: none !important;
+            }
+            .mobile-tab-bar {
+                display: block;
+                position: fixed;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                z-index: 40;
+                background: rgba(255, 255, 255, 0.97);
+                backdrop-filter: blur(8px);
+                border-top: 1px solid #cbd5e1;
+                box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+                padding-bottom: env(safe-area-inset-bottom);
+            }
         }
-
-        /* 용지 크기 클래스 */
-        .sheet-A4-portrait { width: 210mm; height: 297mm; }
-        .sheet-A4-landscape { width: 297mm; height: 210mm; }
-        .sheet-A5-portrait { width: 148mm; height: 210mm; }
-        .sheet-A5-landscape { width: 210mm; height: 148mm; }
 
         /* 드래그 앤 드롭 하이라이트 */
         .drag-over {
@@ -143,7 +204,6 @@
             opacity: 0.4;
             transform: scale(0.95);
         }
-        /* 미리보기 시트 내 카드 드래그 & 드롭 시각 효과 */
         .preview-card-dragging {
             opacity: 0.35 !important;
             transform: scale(0.94);
@@ -161,8 +221,8 @@
             position: fixed;
             pointer-events: none;
             z-index: 9999;
-            opacity: 0.9;
-            transform: translate(-50%, -50%) scale(1.05);
+            opacity: 0.92;
+            transform: translate(-50%, -50%) scale(1.04);
             box-shadow: 0 15px 30px rgba(0, 0, 0, 0.25);
             border-radius: 12px;
             background: white;
@@ -187,22 +247,16 @@
                 margin: 0 !important;
                 padding: 0 !important;
             }
-            .no-print {
+            .no-print, .mobile-tab-bar, .app-header, .sidebar-panel {
                 display: none !important;
             }
-            #main-workspace {
+            .app-shell, .preview-area {
                 display: block !important;
-                padding: 0 !important;
-                overflow: visible !important;
-            }
-            #preview-wrapper {
                 padding: 0 !important;
                 margin: 0 !important;
                 background: none !important;
-                overflow: visible !important;
-                display: block !important;
                 width: 100% !important;
-                height: auto !important;
+                min-height: 0 !important;
             }
             #sheets-container {
                 transform: none !important;
@@ -228,46 +282,43 @@
         }
     </style>
 </head>
-<body class="h-screen min-h-[100dvh] flex flex-col overflow-hidden mobile-view-cards">
+<body>
 
     <!-- 상단 내비게이션 바 -->
-    <header class="no-print bg-white border-b border-slate-200 px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 z-20 shrink-0">
-        <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <div id="brand-icon" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
-                <i data-lucide="book-open" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+    <header class="no-print app-header">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div id="brand-icon" class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                <i data-lucide="book-open" class="w-5 h-5"></i>
             </div>
             <div class="min-w-0">
                 <h1 class="font-jua text-base sm:text-xl text-slate-800 leading-tight truncate">캐릭터 도감 & 노래북 메이커</h1>
-                <p class="text-[11px] text-slate-500 hidden sm:block">폴리 · 타요 · 슈퍼윙스 · 핑크퐁 등 나만의 프린트 카드 제작</p>
+                <p class="text-[11px] text-slate-500 hidden sm:block">폴리 · 타요 · 슈퍼윙스 · 동요 노래북 등 나만의 프린트 카드 제작</p>
             </div>
         </div>
 
         <!-- 빠른 템플릿 & 데이터 관리 버튼 -->
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <!-- 샘플 불러오기 드롭다운 -->
-            <div class="relative inline-block">
-                <select id="sample-loader" onchange="loadPresetTemplate(this.value)" class="text-xs sm:text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg border border-slate-200 cursor-pointer focus:outline-none max-w-[145px] sm:max-w-none truncate">
-                    <option value="" disabled selected>✨ 샘플 불러오기</option>
-                    <option value="poli">🚓 로보카폴리 도감 (5x7 예시)</option>
-                    <option value="tayo">🚌 꼬마버스 타요 친구들 (4x5 예시)</option>
-                    <option value="superwings">✈️ 출동! 슈퍼윙스 (4x5 예시)</option>
-                    <option value="songbook">🎵 동요 노래북 (2x4 예시)</option>
-                    <option value="empty">📄 빈 템플릿 (직접 만들기)</option>
-                </select>
-            </div>
+            <select id="sample-loader" onchange="loadPresetTemplate(this.value)" class="text-xs sm:text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg border border-slate-200 cursor-pointer focus:outline-none max-w-[155px] sm:max-w-none truncate">
+                <option value="" disabled selected>✨ 샘플 불러오기</option>
+                <option value="poli">🚓 로보카폴리 도감 (5x7)</option>
+                <option value="tayo">🚌 꼬마버스 타요 (4x5)</option>
+                <option value="superwings">✈️ 출동! 슈퍼윙스 (4x5)</option>
+                <option value="songbook">🎵 동요 노래북 (2x4)</option>
+                <option value="empty">📄 빈 템플릿 (직접 만들기)</option>
+            </select>
 
             <!-- 원터치 빠른 사진 채우기 토글 버튼 -->
             <button id="quick-photo-mode-btn" onclick="toggleQuickPhotoMode()" title="켜두면 카드를 터치할 때 바로 사진첩이 열립니다"
                 class="flex items-center gap-1 text-xs sm:text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-1.5 sm:py-2 px-2.5 rounded-lg border border-slate-200 transition">
                 <i data-lucide="camera" class="w-4 h-4 text-blue-600"></i>
                 <span class="hidden sm:inline">빠른 사진채우기</span>
-                <span id="quick-photo-badge" class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-200 text-slate-600">OFF</span>
+                <span id="quick-photo-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">OFF</span>
             </button>
 
             <!-- 자동 저장 상태 표시 -->
             <div id="autosave-indicator" class="hidden md:flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg font-medium">
                 <i data-lucide="cloud-check" class="w-3.5 h-3.5"></i>
-                <span id="autosave-text">자동 저장됨</span>
+                <span id="autosave-text">준비됨</span>
             </div>
 
             <button onclick="openBulkTextModal()" class="hidden sm:flex items-center gap-1.5 text-xs sm:text-sm bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-3 rounded-lg shadow-xs transition">
@@ -293,15 +344,9 @@
 
             <div class="h-5 w-px bg-slate-200 mx-0.5 hidden sm:block"></div>
 
-            <!-- 내보내기 및 인쇄 -->
-            <button onclick="exportPNG()" class="hidden sm:flex items-center gap-1.5 text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2 px-3 rounded-lg shadow-sm transition">
+            <button onclick="exportPNG()" class="hidden sm:flex items-center gap-1.5 text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3.5 rounded-lg shadow-sm transition">
                 <i data-lucide="image" class="w-4 h-4"></i>
-                <span>PNG</span>
-            </button>
-
-            <button onclick="exportPDF()" class="hidden sm:flex items-center gap-1.5 text-xs sm:text-sm bg-rose-600 hover:bg-rose-700 text-white font-medium py-2 px-3 rounded-lg shadow-sm transition">
-                <i data-lucide="file-down" class="w-4 h-4"></i>
-                <span>PDF</span>
+                <span>이미지 저장</span>
             </button>
 
             <button onclick="window.print()" class="flex items-center gap-1.5 text-xs sm:text-sm bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 sm:py-2 px-2.5 sm:px-3.5 rounded-lg shadow-sm transition">
@@ -315,13 +360,13 @@
     <input type="file" id="quick-single-photo-input" accept="image/*" class="hidden" onchange="handleQuickSinglePhotoSelected(event)">
 
     <!-- 메인 워크스페이스 (좌측 컨트롤 패널 + 우측 미리보기) -->
-    <div id="main-workspace" class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+    <div id="main-workspace" class="app-shell">
         
         <!-- 좌측 설정 및 일괄 등록 패널 -->
-        <aside id="aside-panel" class="no-print w-full lg:w-[380px] xl:w-[410px] min-h-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col shrink-0">
+        <aside id="aside-panel" class="no-print sidebar-panel">
             
-            <!-- 데스크톱/패널 상단 탭 메뉴 -->
-            <div id="aside-top-tabs" class="flex border-b border-slate-200 bg-slate-50 shrink-0">
+            <!-- 패널 상단 탭 메뉴 -->
+            <div class="flex border-b border-slate-200 bg-slate-50 shrink-0">
                 <button onclick="switchTab('design')" id="tab-btn-design" class="flex-1 py-2.5 text-xs sm:text-sm font-bold text-blue-600 border-b-2 border-blue-600 bg-white flex items-center justify-center gap-1.5">
                     <i data-lucide="palette" class="w-4 h-4"></i> 디자인/레이아웃
                 </button>
@@ -333,8 +378,8 @@
                 </button>
             </div>
 
-            <!-- 탭 콘텐츠 스크롤 영역 -->
-            <div class="flex-1 overflow-y-auto p-4 space-y-5">
+            <!-- 탭 콘텐츠 영역 -->
+            <div class="p-4 space-y-5">
                 
                 <!-- [탭 1] 디자인 & 레이아웃 설정 -->
                 <div id="tab-content-design" class="space-y-5">
@@ -371,13 +416,13 @@
                         <div>
                             <label class="block text-xs font-medium text-slate-700 mb-1.5">테마 컬러 프리셋</label>
                             <div class="flex flex-wrap items-center gap-2">
-                                <button onclick="applyThemeColor('#2563eb', '#eff6ff')" title="폴리 블루" class="w-7 h-7 rounded-full bg-blue-600 ring-2 ring-offset-1 ring-blue-600 transition hover:scale-110"></button>
-                                <button onclick="applyThemeColor('#16a34a', '#f0fdf4')" title="타요 그린" class="w-7 h-7 rounded-full bg-green-600 hover:scale-110 transition"></button>
-                                <button onclick="applyThemeColor('#dc2626', '#fef2f2')" title="슈퍼윙스 레드" class="w-7 h-7 rounded-full bg-red-600 hover:scale-110 transition"></button>
-                                <button onclick="applyThemeColor('#ec4899', '#fdf2f8')" title="핑크퐁 핑크" class="w-7 h-7 rounded-full bg-pink-500 hover:scale-110 transition"></button>
-                                <button onclick="applyThemeColor('#f59e0b', '#fffbeb')" title="뽀로로/노랑 옐로우" class="w-7 h-7 rounded-full bg-amber-500 hover:scale-110 transition"></button>
-                                <button onclick="applyThemeColor('#7c3aed', '#f5f3ff')" title="퍼플 테마" class="w-7 h-7 rounded-full bg-violet-600 hover:scale-110 transition"></button>
-                                <button onclick="applyThemeColor('#334155', '#f8fafc')" title="모노 다크" class="w-7 h-7 rounded-full bg-slate-700 hover:scale-110 transition"></button>
+                                <button type="button" onclick="applyThemeColor('#2563eb', '#eff6ff')" title="폴리 블루" class="w-7 h-7 rounded-full bg-blue-600 ring-2 ring-offset-1 ring-blue-600 transition hover:scale-110"></button>
+                                <button type="button" onclick="applyThemeColor('#16a34a', '#f0fdf4')" title="타요 그린" class="w-7 h-7 rounded-full bg-green-600 hover:scale-110 transition"></button>
+                                <button type="button" onclick="applyThemeColor('#dc2626', '#fef2f2')" title="슈퍼윙스 레드" class="w-7 h-7 rounded-full bg-red-600 hover:scale-110 transition"></button>
+                                <button type="button" onclick="applyThemeColor('#ec4899', '#fdf2f8')" title="핑크퐁 핑크" class="w-7 h-7 rounded-full bg-pink-500 hover:scale-110 transition"></button>
+                                <button type="button" onclick="applyThemeColor('#f59e0b', '#fffbeb')" title="뽀로로/노랑 옐로우" class="w-7 h-7 rounded-full bg-amber-500 hover:scale-110 transition"></button>
+                                <button type="button" onclick="applyThemeColor('#7c3aed', '#f5f3ff')" title="퍼플 테마" class="w-7 h-7 rounded-full bg-violet-600 hover:scale-110 transition"></button>
+                                <button type="button" onclick="applyThemeColor('#334155', '#f8fafc')" title="모노 다크" class="w-7 h-7 rounded-full bg-slate-700 hover:scale-110 transition"></button>
                                 <div class="flex items-center gap-1 ml-auto">
                                     <span class="text-[11px] text-slate-500">직접선택</span>
                                     <input type="color" id="input-theme-color" value="#2563eb" oninput="applyThemeColor(this.value)" class="w-7 h-7 rounded cursor-pointer border-0 p-0">
@@ -398,15 +443,15 @@
                             <div>
                                 <label class="block text-xs font-medium text-slate-700 mb-1">용지 크기</label>
                                 <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-lg">
-                                    <button onclick="updateConfig('paperSize', 'A4')" id="btn-size-A4" class="py-1 text-xs font-bold rounded-md bg-white text-blue-600 shadow-sm">A4</button>
-                                    <button onclick="updateConfig('paperSize', 'A5')" id="btn-size-A5" class="py-1 text-xs font-medium rounded-md text-slate-600">A5</button>
+                                    <button type="button" onclick="updateConfig('paperSize', 'A4')" id="btn-size-A4" class="py-1 text-xs font-bold rounded-md bg-white text-blue-600 shadow-sm">A4</button>
+                                    <button type="button" onclick="updateConfig('paperSize', 'A5')" id="btn-size-A5" class="py-1 text-xs font-medium rounded-md text-slate-600">A5</button>
                                 </div>
                             </div>
                             <div>
                                 <label class="block text-xs font-medium text-slate-700 mb-1">용지 방향</label>
                                 <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-lg">
-                                    <button onclick="updateConfig('orientation', 'portrait')" id="btn-orient-portrait" class="py-1 text-xs font-bold rounded-md bg-white text-blue-600 shadow-sm">세로</button>
-                                    <button onclick="updateConfig('orientation', 'landscape')" id="btn-orient-landscape" class="py-1 text-xs font-medium rounded-md text-slate-600">가로</button>
+                                    <button type="button" onclick="updateConfig('orientation', 'portrait')" id="btn-orient-portrait" class="py-1 text-xs font-bold rounded-md bg-white text-blue-600 shadow-sm">세로</button>
+                                    <button type="button" onclick="updateConfig('orientation', 'landscape')" id="btn-orient-landscape" class="py-1 text-xs font-medium rounded-md text-slate-600">가로</button>
                                 </div>
                             </div>
                         </div>
@@ -418,7 +463,7 @@
                                     <span class="font-medium text-slate-700">가로 열 개수 (Columns)</span>
                                     <span class="font-bold text-blue-600"><span id="val-cols">5</span>열</span>
                                 </div>
-                                <input type="range" id="range-cols" min="2" max="6" value="5" oninput="updateConfig('cols', parseInt(this.value))" class="w-full accent-blue-600 cursor-pointer">
+                                <input type="range" id="range-cols" min="2" max="6" value="5" oninput="updateConfig('cols', parseInt(this.value, 10))" class="w-full accent-blue-600 cursor-pointer">
                             </div>
 
                             <div>
@@ -426,15 +471,15 @@
                                     <span class="font-medium text-slate-700">세로 행 개수 (Rows)</span>
                                     <span class="font-bold text-blue-600"><span id="val-rows">7</span>행</span>
                                 </div>
-                                <input type="range" id="range-rows" min="2" max="8" value="7" oninput="updateConfig('rows', parseInt(this.value))" class="w-full accent-blue-600 cursor-pointer">
+                                <input type="range" id="range-rows" min="2" max="8" value="7" oninput="updateConfig('rows', parseInt(this.value, 10))" class="w-full accent-blue-600 cursor-pointer">
                             </div>
 
                             <div class="flex items-center justify-between pt-1 border-t border-slate-200 text-[11px] text-slate-600">
                                 <span>한 장당 카드 수: <strong id="cards-per-page-info" class="text-slate-900">35개</strong></span>
                                 <div class="flex gap-1">
-                                    <button onclick="setGrid(5,7)" class="px-1.5 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100">5x7도감</button>
-                                    <button onclick="setGrid(4,5)" class="px-1.5 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100">4x5표준</button>
-                                    <button onclick="setGrid(2,4)" class="px-1.5 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100">2x4노래북</button>
+                                    <button type="button" onclick="setGrid(5,7)" class="px-1.5 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100">5x7도감</button>
+                                    <button type="button" onclick="setGrid(4,5)" class="px-1.5 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100">4x5표준</button>
+                                    <button type="button" onclick="setGrid(2,4)" class="px-1.5 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100">2x4노래북</button>
                                 </div>
                             </div>
                         </div>
@@ -446,14 +491,14 @@
                                     <span class="text-slate-600">용지 외곽 여백</span>
                                     <span class="font-semibold"><span id="val-margin">10</span>mm</span>
                                 </div>
-                                <input type="range" id="range-margin" min="4" max="20" value="10" oninput="updateConfig('margin', parseInt(this.value))" class="w-full accent-blue-600">
+                                <input type="range" id="range-margin" min="4" max="20" value="10" oninput="updateConfig('margin', parseInt(this.value, 10))" class="w-full accent-blue-600">
                             </div>
                             <div>
                                 <div class="flex justify-between text-xs mb-1">
                                     <span class="text-slate-600">카드 간격</span>
                                     <span class="font-semibold"><span id="val-gap">6</span>px</span>
                                 </div>
-                                <input type="range" id="range-gap" min="2" max="20" value="6" oninput="updateConfig('gap', parseInt(this.value))" class="w-full accent-blue-600">
+                                <input type="range" id="range-gap" min="2" max="20" value="6" oninput="updateConfig('gap', parseInt(this.value, 10))" class="w-full accent-blue-600">
                             </div>
                         </div>
                     </section>
@@ -484,16 +529,15 @@
                             </div>
                         </div>
 
-                        <!-- 기본 이름 글자 크기 배율 슬라이더 (긴 이름은 자동 축소됨) -->
                         <div>
                             <div class="flex justify-between text-xs mb-1">
                                 <span class="text-slate-600">이름 글자 크기 (긴 이름 자동축소)</span>
                                 <span class="font-semibold text-blue-600"><span id="val-font-scale">100</span>%</span>
                             </div>
-                            <input type="range" id="range-font-scale" min="75" max="135" step="5" value="100" oninput="updateConfig('fontScale', parseInt(this.value))" class="w-full accent-blue-600">
+                            <input type="range" id="range-font-scale" min="75" max="135" step="5" value="100" oninput="updateConfig('fontScale', parseInt(this.value, 10))" class="w-full accent-blue-600">
                         </div>
 
-                        <!-- 트랙 번호 / 세이펜 스티커 번호 뱃지 설정 박스 -->
+                        <!-- 트랙 번호 / 세이펜 스티커 번호 뱃지 설정 -->
                         <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-2.5">
                             <div class="flex items-center justify-between">
                                 <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
@@ -513,7 +557,7 @@
                                 </div>
                                 <div>
                                     <label class="block text-[11px] text-slate-500 mb-0.5">시작 번호</label>
-                                    <input type="number" id="input-start-number" min="0" max="9999" value="1" oninput="updateConfig('startNumber', Math.max(0, parseInt(this.value) || 0))" class="w-full px-2 py-1 text-xs bg-white border border-slate-300 rounded-lg outline-none">
+                                    <input type="number" id="input-start-number" min="0" max="9999" value="1" oninput="updateConfig('startNumber', Math.max(0, parseInt(this.value, 10) || 0))" class="w-full px-2 py-1 text-xs bg-white border border-slate-300 rounded-lg outline-none">
                                 </div>
                             </div>
                         </div>
@@ -538,7 +582,6 @@
                         <p class="text-blue-700 leading-relaxed">수십 장의 캐릭터 사진을 한 번에 선택하거나 끌어다 놓으세요. 파일명에서 숫자/확장자를 자동 정리해 이름을 채워줍니다.</p>
                     </div>
 
-                    <!-- 일괄 업로드 옵션 -->
                     <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
                         <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                             <input type="checkbox" id="opt-auto-name" checked class="rounded text-blue-600">
@@ -560,7 +603,6 @@
                         </div>
                     </div>
 
-                    <!-- 드래그 앤 드롭 존 -->
                     <div id="bulk-dropzone" onclick="document.getElementById('bulk-file-input').click()"
                         class="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50 hover:bg-blue-50/50 rounded-2xl p-8 text-center cursor-pointer transition flex flex-col items-center justify-center gap-2">
                         <div class="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
@@ -572,10 +614,10 @@
                     </div>
 
                     <div class="pt-2 flex flex-col gap-2">
-                        <button onclick="addEmptyCards(5)" class="w-full py-2 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5">
+                        <button type="button" onclick="addEmptyCards(5)" class="w-full py-2 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5">
                             <i data-lucide="plus-square" class="w-4 h-4"></i> 빈 카드 5칸 미리 만들어두기
                         </button>
-                        <button onclick="fillRemainingPage()" class="w-full py-2 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5">
+                        <button type="button" onclick="fillRemainingPage()" class="w-full py-2 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5">
                             <i data-lucide="layout-grid" class="w-4 h-4"></i> 현재 페이지 남은 칸 빈 카드로 채우기
                         </button>
                     </div>
@@ -584,22 +626,22 @@
                 <!-- [탭 3] 카드 목록 및 개별 편집 -->
                 <div id="tab-content-cards" class="hidden space-y-3">
                     <div class="grid grid-cols-2 gap-1.5">
-                        <button onclick="addNewCard()" class="py-2 px-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 shadow-sm">
+                        <button type="button" onclick="addNewCard()" class="py-2 px-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 shadow-sm">
                             <i data-lucide="plus" class="w-3.5 h-3.5"></i> 새 카드 추가
                         </button>
-                        <button onclick="openBulkTextModal()" class="py-2 px-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1">
+                        <button type="button" onclick="openBulkTextModal()" class="py-2 px-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1">
                             <i data-lucide="list-plus" class="w-3.5 h-3.5"></i> 이름 일괄입력
                         </button>
                     </div>
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-[11px] text-slate-500">💡 우측 <strong class="text-slate-700">≡ 손잡이</strong>를 잡고 위아래로 끌어 순서 이동</span>
-                        <button onclick="confirmClearAll()" class="py-1 px-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-md text-[11px] font-medium flex items-center gap-1 shrink-0">
+                        <button type="button" onclick="confirmClearAll()" class="py-1 px-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-md text-[11px] font-medium flex items-center gap-1 shrink-0">
                             <i data-lucide="trash-2" class="w-3 h-3"></i> 전체 비우기
                         </button>
                     </div>
 
                     <!-- 카드 리스트 컨테이너 -->
-                    <div id="card-editor-list" class="space-y-2 pb-10">
+                    <div id="card-editor-list" class="space-y-2 pb-6">
                         <!-- JS로 동적 렌더링 -->
                     </div>
                 </div>
@@ -608,10 +650,10 @@
         </aside>
 
         <!-- 우측 실시간 A4/A5 미리보기 캔버스 -->
-        <main id="preview-wrapper" class="flex-1 min-h-0 min-w-0 bg-slate-200/80 overflow-auto p-3 sm:p-8 flex flex-col items-center relative">
+        <main id="preview-wrapper" class="preview-area">
             
             <!-- 상단 줌 & 페이지 인포 컨트롤 바 -->
-            <div class="no-print sticky top-0 z-10 mb-3 sm:mb-4 bg-white/95 backdrop-blur-md px-3 sm:px-4 py-2 rounded-2xl sm:rounded-full shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-xs max-w-full">
+            <div class="no-print mb-4 bg-white/95 backdrop-blur-md px-3.5 py-2 rounded-2xl sm:rounded-full shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-xs max-w-full">
                 <div class="flex items-center gap-1.5 text-slate-700 font-medium">
                     <i data-lucide="file-text" class="w-4 h-4 text-blue-600"></i>
                     <span><strong id="preview-spec-label">A4 세로 (5×7)</strong></span>
@@ -623,15 +665,15 @@
                 <div class="h-3.5 w-px bg-slate-300 hidden md:block"></div>
                 <div class="hidden md:flex items-center gap-1 text-[11px] text-slate-500">
                     <i data-lucide="grip-vertical" class="w-3.5 h-3.5 text-indigo-500"></i>
-                    <span>≡ 손잡이 드래그로 순서 이동 · 카드 터치 시 편집</span>
+                    <span>≡ 손잡이 드래그로 순서 이동 · 카드 클릭 시 편집</span>
                 </div>
                 <div class="h-3.5 w-px bg-slate-300"></div>
                 <div class="flex items-center gap-1">
-                    <button onclick="adjustZoom(-0.1)" class="p-1 hover:bg-slate-100 rounded text-slate-600" title="축소"><i data-lucide="zoom-out" class="w-3.5 h-3.5"></i></button>
-                    <span id="zoom-level-label" class="font-mono font-bold w-9 text-center">80%</span>
-                    <button onclick="adjustZoom(0.1)" class="p-1 hover:bg-slate-100 rounded text-slate-600" title="확대"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></button>
-                    <button id="zoom-toggle-btn" onclick="toggleZoomFitOrFull()" class="ml-1 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-[11px] font-bold transition">확대 보기</button>
-                    <button onclick="exportPNG()" class="sm:hidden ml-1 px-2 py-1 bg-emerald-600 text-white rounded-lg text-[11px] font-bold">PNG</button>
+                    <button type="button" onclick="adjustZoom(-0.1)" class="p-1 hover:bg-slate-100 rounded text-slate-600" title="축소"><i data-lucide="zoom-out" class="w-3.5 h-3.5"></i></button>
+                    <span id="zoom-level-label" class="font-mono font-bold w-10 text-center">80%</span>
+                    <button type="button" onclick="adjustZoom(0.1)" class="p-1 hover:bg-slate-100 rounded text-slate-600" title="확대"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></button>
+                    <button type="button" id="zoom-toggle-btn" onclick="toggleZoomFitOrFull()" class="ml-1 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-[11px] font-bold transition">확대 보기</button>
+                    <button type="button" onclick="exportPNG()" class="sm:hidden ml-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-2xs">이미지 저장</button>
                 </div>
             </div>
 
@@ -643,35 +685,33 @@
         </main>
     </div>
 
-    <!-- 모바일 전용 하단 빠른 실행 바 & 3단 탭 내비게이션 (<= 960px) -->
-    <nav class="no-print mobile-only-nav fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] safe-bottom-bar">
-        <!-- 엄지손가락 빠른 작업 버튼 3개 -->
-        <div class="grid grid-cols-3 gap-1.5 px-3 pt-2 pb-1.5 border-b border-slate-100 bg-slate-50/80">
-            <button onclick="triggerMobileBulkPhoto()" class="flex items-center justify-center gap-1 py-2 px-2 bg-blue-600 active:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-2xs">
+    <!-- 모바일 전용 하단 빠른 실행 바 & 3단 탭 내비게이션 (<= 900px) -->
+    <nav class="no-print mobile-tab-bar">
+        <div class="grid grid-cols-3 gap-1.5 px-3 pt-2 pb-1.5 border-b border-slate-100 bg-slate-50/90">
+            <button type="button" onclick="triggerMobileBulkPhoto()" class="flex items-center justify-center gap-1 py-2 px-2 bg-blue-600 active:bg-blue-700 text-white rounded-xl text-xs font-bold">
                 <i data-lucide="image-plus" class="w-3.5 h-3.5 shrink-0"></i>
                 <span class="truncate">사진 일괄추가</span>
             </button>
-            <button onclick="openBulkTextModal()" class="flex items-center justify-center gap-1 py-2 px-2 bg-indigo-600 active:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-2xs">
+            <button type="button" onclick="openBulkTextModal()" class="flex items-center justify-center gap-1 py-2 px-2 bg-indigo-600 active:bg-indigo-700 text-white rounded-xl text-xs font-bold">
                 <i data-lucide="list-plus" class="w-3.5 h-3.5 shrink-0"></i>
                 <span class="truncate">이름 일괄입력</span>
             </button>
-            <button onclick="exportPDF()" class="flex items-center justify-center gap-1 py-2 px-2 bg-rose-600 active:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-2xs">
-                <i data-lucide="file-down" class="w-3.5 h-3.5 shrink-0"></i>
-                <span class="truncate">PDF 저장</span>
+            <button type="button" onclick="exportPNG()" class="flex items-center justify-center gap-1 py-2 px-2 bg-emerald-600 active:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-2xs">
+                <i data-lucide="image" class="w-3.5 h-3.5 shrink-0"></i>
+                <span class="truncate">이미지 저장</span>
             </button>
         </div>
 
-        <!-- 3단 메인 뷰 전환 탭 -->
         <div class="grid grid-cols-3 pt-1">
-            <button onclick="switchMobileView('cards')" id="mob-nav-cards" class="flex flex-col items-center justify-center py-1.5 text-blue-600 font-bold">
+            <button type="button" onclick="switchMobileView('cards')" id="mob-nav-cards" class="flex flex-col items-center justify-center py-1.5 text-slate-500 font-medium">
                 <i data-lucide="layers" class="w-5 h-5"></i>
                 <span class="text-[11px] mt-0.5">카드 · 사진 (<span id="mob-card-count">0</span>)</span>
             </button>
-            <button onclick="switchMobileView('design')" id="mob-nav-design" class="flex flex-col items-center justify-center py-1.5 text-slate-500 font-medium">
+            <button type="button" onclick="switchMobileView('design')" id="mob-nav-design" class="flex flex-col items-center justify-center py-1.5 text-slate-500 font-medium">
                 <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
                 <span class="text-[11px] mt-0.5">디자인 · 설정</span>
             </button>
-            <button onclick="switchMobileView('preview')" id="mob-nav-preview" class="flex flex-col items-center justify-center py-1.5 text-slate-500 font-medium">
+            <button type="button" onclick="switchMobileView('preview')" id="mob-nav-preview" class="flex flex-col items-center justify-center py-1.5 text-blue-600 font-bold">
                 <i data-lucide="file-check-2" class="w-5 h-5"></i>
                 <span class="text-[11px] mt-0.5">A4 미리보기</span>
             </button>
@@ -685,7 +725,7 @@
                 <h3 class="font-bold text-base text-slate-800 flex items-center gap-2">
                     <i data-lucide="list-plus" class="w-5 h-5 text-indigo-600"></i> 캐릭터 이름 일괄 입력
                 </h3>
-                <button onclick="closeBulkTextModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+                <button type="button" onclick="closeBulkTextModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
             
             <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3 text-xs text-slate-700 space-y-1">
@@ -707,7 +747,6 @@
                     class="w-full p-3 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none leading-relaxed"></textarea>
             </div>
 
-            <!-- 적용 방식 라디오 선택 -->
             <div class="space-y-1.5">
                 <span class="block text-xs font-bold text-slate-700">적용 방식 선택:</span>
                 <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
@@ -734,22 +773,21 @@
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-1">
-                <button onclick="closeBulkTextModal()" class="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg">취소</button>
-                <button onclick="processBulkText()" class="px-5 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-xs">일괄 적용하기</button>
+                <button type="button" onclick="closeBulkTextModal()" class="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg">취소</button>
+                <button type="button" onclick="processBulkText()" class="px-5 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-xs">일괄 적용하기</button>
             </div>
         </div>
     </div>
 
-    <!-- 모달 2: 개별 카드 빠른 편집 모달 (미리보기에서 카드 클릭 시) -->
+    <!-- 모달 2: 개별 카드 빠른 편집 모달 -->
     <div id="card-edit-modal" class="no-print fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
         <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-3.5 max-h-[92vh] overflow-y-auto">
             <div class="flex items-center justify-between">
                 <h3 class="font-bold text-base text-slate-800">카드 상세 편집 & 사진 위치 조정</h3>
-                <button onclick="closeCardEditModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+                <button type="button" onclick="closeCardEditModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
             <input type="hidden" id="edit-card-id">
             
-            <!-- 이미지 미리보기 및 교체 -->
             <div class="flex flex-col items-center gap-2">
                 <div id="edit-card-img-preview" class="w-32 h-32 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden relative">
                     <span class="text-xs text-slate-400">이미지 없음</span>
@@ -763,7 +801,6 @@
                 </div>
             </div>
 
-            <!-- 사진 크롭(위치 X/Y 및 줌 배율) 미세 조정 패널 -->
             <div id="crop-controls-box" class="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-2">
                 <div class="flex items-center justify-between">
                     <span class="text-[11px] font-bold text-slate-700 flex items-center gap-1">
@@ -822,8 +859,8 @@
         </div>
     </div>
 
-    <!-- 커스텀 확인/알림 토스트 및 모달 (alert/confirm 대체) -->
-    <div id="toast-msg" class="no-print fixed bottom-5 right-5 bg-slate-800 text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center gap-2">
+    <!-- 커스텀 알림 토스트 및 확인 모달 -->
+    <div id="toast-msg" class="no-print fixed bottom-24 sm:bottom-5 right-5 bg-slate-800 text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg transform translate-y-24 opacity-0 pointer-events-none transition-all duration-300 z-50 flex items-center gap-2">
         <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
         <span id="toast-text">알림 메시지</span>
     </div>
@@ -833,1604 +870,80 @@
             <h4 class="font-bold text-sm text-slate-800" id="confirm-title">확인</h4>
             <p class="text-xs text-slate-600 leading-relaxed" id="confirm-desc">정말 진행하시겠습니까?</p>
             <div class="flex justify-end gap-2">
-                <button onclick="closeConfirmDialog()" class="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg">취소</button>
-                <button id="confirm-ok-btn" class="px-3.5 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg">확인</button>
+                <button type="button" onclick="closeConfirmDialog()" class="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg">취소</button>
+                <button type="button" id="confirm-ok-btn" class="px-3.5 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 모달 3: 아이폰 사진첩 & 고해상도 PNG 이미지 저장 모달 -->
+    <div id="image-export-modal" class="no-print fixed inset-0 bg-slate-900/75 backdrop-blur-xs hidden items-center justify-center z-50 p-3 sm:p-5">
+        <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            <!-- 모달 헤더 -->
+            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+                <div class="flex items-center gap-2">
+                    <div class="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center">
+                        <i data-lucide="image" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-sm sm:text-base text-slate-800 leading-tight">완성된 도감 이미지 저장</h3>
+                        <p class="text-[11px] text-slate-500">고해상도 PNG 이미지가 준비되었습니다</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeImageExportModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- 아이폰 저장 안내 배너 -->
+            <div class="px-4 py-2.5 bg-emerald-50 border-b border-emerald-200/80 text-xs text-emerald-900 shrink-0 space-y-1">
+                <p class="font-bold flex items-center gap-1.5">
+                    <span>📱 아이폰 사진첩(앨범) 저장 방법:</span>
+                </p>
+                <p class="text-[11px] sm:text-xs text-emerald-800 leading-relaxed">
+                    ① 아래 <strong>[사진첩에 바로 저장 / 공유하기]</strong> 버튼을 누른 뒤 <strong>'이미지 저장'</strong>을 선택하거나,<br>
+                    ② 아래 이미지를 손가락으로 <strong>길게(꾹) 눌러 [사진에 저장]</strong>을 선택하세요!
+                </p>
+            </div>
+
+            <!-- 생성된 페이지별 고해상도 이미지 목록 -->
+            <div id="exported-images-list" class="p-4 overflow-y-auto flex-1 space-y-6 bg-slate-200/80">
+                <!-- JS로 렌더링 -->
+            </div>
+
+            <!-- 하단 닫기 바 -->
+            <div class="px-4 py-2.5 border-t border-slate-200 bg-white flex items-center justify-between shrink-0">
+                <span class="text-[11px] text-slate-500">PC에서는 '파일로 다운로드' 버튼을 이용하세요.</span>
+                <button type="button" onclick="closeImageExportModal()" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-lg">닫기</button>
             </div>
         </div>
     </div>
 
     <script>
         // ==========================================
-        // 1. 애플리케이션 상태 (State) 및 LocalStorage 관리
+        // 1. 애플리케이션 상태 (State) 및 안전한 Storage 접근
         // ==========================================
-        const STORAGE_KEY = 'character_card_maker_autosave_v2';
-        let autoSaveTimer = null;
-
-        const state = {
-            config: {
-                title: '로보카폴리 캐릭터 도감',
-                subtitle: '브룸스타운 구조대 친구들',
-                headerStyle: 'banner', // banner, outline, first-only, none
-                themeColor: '#2563eb',
-                themeBg: '#eff6ff',
-                paperSize: 'A4', // A4, A5
-                orientation: 'portrait', // portrait, landscape
-                cols: 5,
-                rows: 7,
-                margin: 10, // mm (4 ~ 20)
-                gap: 6, // px
-                imgFit: 'contain', // contain, cover
-                cardStyle: 'rounded', // rounded(실선), dashed(절취선), none(테두리 없음)
-                fontScale: 100, // % (75 ~ 135)
-                showNumber: true,
-                numberFormat: 'plain', // plain(1,2,3), pad2(01,02), pad3(001,002), hash(#1,#2)
-                startNumber: 1,
-                showSub: true,
-                showFooter: true
-            },
-            cards: [],
-            history: [],
-            zoom: 0.75,
-            isFullZoom: false,
-            quickPhotoMode: false,
-            quickTargetCardId: null,
-            mobileView: 'cards' // 'cards' | 'design' | 'preview'
-        };
-
-        // PWA 홈 화면 추가를 위한 인라인 Web App Manifest 등록
-        function registerInlinePWAManifest() {
-            try {
-                const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#2563eb"/><text x="256" y="330" font-size="260" text-anchor="middle" font-family="sans-serif">🚓</text></svg>`;
-                const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(iconSvg)));
-                const manifest = {
-                    name: '캐릭터 도감 & 노래북 메이커',
-                    short_name: '도감 메이커',
-                    description: '폴리, 타요, 슈퍼윙스, 세이펜 노래북 카드 제작기',
-                    start_url: '.',
-                    display: 'standalone',
-                    background_color: '#f1f5f9',
-                    theme_color: '#2563eb',
-                    icons: [
-                        { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
-                        { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }
-                    ]
-                };
-                const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-                const manifestURL = URL.createObjectURL(blob);
-                const link = document.createElement('link');
-                link.rel = 'manifest';
-                link.href = manifestURL;
-                document.head.appendChild(link);
-            } catch (e) {
-                console.warn('PWA Manifest 등록 생략:', e);
-            }
-        }
-
-        // 모바일 3단 뷰 전환 ('cards' | 'design' | 'preview')
-        function switchMobileView(view) {
-            state.mobileView = view;
-            document.body.classList.remove('mobile-view-cards', 'mobile-view-design', 'mobile-view-preview');
-            document.body.classList.add(`mobile-view-${view}`);
-
-            ['cards', 'design', 'preview'].forEach(v => {
-                const btn = document.getElementById(`mob-nav-${v}`);
-                if (!btn) return;
-                if (v === view) {
-                    btn.className = 'flex flex-col items-center justify-center py-1.5 text-blue-600 font-bold';
-                } else {
-                    btn.className = 'flex flex-col items-center justify-center py-1.5 text-slate-500 font-medium';
-                }
-            });
-
-            if (view === 'cards') {
-                switchTab('cards');
-            } else if (view === 'design') {
-                switchTab('design');
-            } else if (view === 'preview') {
-                renderPreviewSheets();
-                setTimeout(() => {
-                    if (!state.isFullZoom) fitZoomToScreen();
-                }, 40);
-            }
-        }
-
-        function triggerMobileBulkPhoto() {
-            document.getElementById('bulk-file-input').click();
-        }
-
-        // 원터치 빠른 사진 채우기 모드 토글 및 실행
-        function toggleQuickPhotoMode() {
-            state.quickPhotoMode = !state.quickPhotoMode;
-            const btn = document.getElementById('quick-photo-mode-btn');
-            const badge = document.getElementById('quick-photo-badge');
-            if (state.quickPhotoMode) {
-                btn.className = 'flex items-center gap-1 text-xs sm:text-sm bg-blue-600 text-white font-bold py-1.5 sm:py-2 px-2.5 rounded-lg border border-blue-600 shadow-xs transition';
-                badge.className = 'text-[10px] font-bold px-1.5 py-0.2 rounded bg-white text-blue-700';
-                badge.textContent = 'ON';
-                showToast('빠른 사진채우기 ON: 카드를 터치하면 바로 사진첩이 열립니다!');
-            } else {
-                btn.className = 'flex items-center gap-1 text-xs sm:text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-1.5 sm:py-2 px-2.5 rounded-lg border border-slate-200 transition';
-                badge.className = 'text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-200 text-slate-600';
-                badge.textContent = 'OFF';
-                showToast('빠른 사진채우기 모드가 꺼졌습니다.');
-            }
-        }
-
-        function triggerQuickPhotoForCard(cardId) {
-            state.quickTargetCardId = cardId;
-            const input = document.getElementById('quick-single-photo-input');
-            input.value = '';
-            input.click();
-        }
-
-        async function handleQuickSinglePhotoSelected(event) {
-            const file = event.target.files[0];
-            if (!file || !state.quickTargetCardId) return;
-            const card = state.cards.find(c => c.id === state.quickTargetCardId);
-            if (!card) return;
-
-            pushHistory();
-            const compressedUrl = await compressImageFile(file, 700, 0.85);
-            card.image = compressedUrl;
-            card.cropX = 50;
-            card.cropY = 50;
-            card.cropZoom = 100;
-            if (!card.name) {
-                card.name = cleanFileName(file.name);
-            }
-            state.quickTargetCardId = null;
-            renderAll();
-            showToast(`'${card.name || '카드'}' 사진이 교체되었습니다!`);
-        }
-
-        // 디바운스 자동 임시 저장 (LocalStorage)
-        function scheduleAutoSave() {
-            const indicator = document.getElementById('autosave-indicator');
-            const textEl = document.getElementById('autosave-text');
-            if (indicator && textEl) {
-                indicator.className = 'hidden md:flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg font-medium';
-                textEl.textContent = '저장 중...';
-            }
-
-            if (autoSaveTimer) clearTimeout(autoSaveTimer);
-            autoSaveTimer = setTimeout(() => {
-                try {
-                    const payload = JSON.stringify({
-                        config: state.config,
-                        cards: state.cards,
-                        savedAt: Date.now()
-                    });
-                    localStorage.setItem(STORAGE_KEY, payload);
-                    if (indicator && textEl) {
-                        indicator.className = 'hidden md:flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg font-medium';
-                        textEl.textContent = '자동 저장됨';
-                    }
-                } catch (err) {
-                    console.warn('LocalStorage 저장 용량 초과:', err);
-                    if (indicator && textEl) {
-                        indicator.className = 'hidden md:flex items-center gap-1 text-[11px] text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1.5 rounded-lg font-medium';
-                        textEl.textContent = '용량 초과 (JSON 저장 권장)';
-                    }
-                    showToast('브라우저 임시 저장 용량이 가득 찼습니다. 상단 [저장] 버튼으로 파일 백업을 권장합니다.');
-                }
-            }, 800);
-        }
-
-        function loadFromAutoSave() {
-            try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (!raw) return false;
-                const parsed = JSON.parse(raw);
-                if (parsed && parsed.config && Array.isArray(parsed.cards) && parsed.cards.length > 0) {
-                    Object.assign(state.config, parsed.config);
-                    state.cards = parsed.cards;
-                    return true;
-                }
-            } catch (e) {
-                console.warn('자동 저장 복구 실패:', e);
-            }
-            return false;
-        }
-
-        function pushHistory() {
-            try {
-                state.history.push(JSON.stringify(state.cards));
-                if (state.history.length > 25) {
-                    state.history.shift();
-                }
-                updateUndoButton();
-            } catch (e) {
-                console.warn('히스토리 스냅샷 저장 생략:', e);
-            }
-        }
-
-        function setupDragAndDropZone() {
-            const dropzone = document.getElementById('bulk-dropzone');
-            if (!dropzone) return;
-
-            ['dragenter', 'dragover'].forEach(evtName => {
-                dropzone.addEventListener(evtName, (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    dropzone.classList.add('drag-over');
-                });
-            });
-
-            ['dragleave', 'drop'].forEach(evtName => {
-                dropzone.addEventListener(evtName, (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    dropzone.classList.remove('drag-over');
-                });
-            });
-
-            dropzone.addEventListener('drop', (e) => {
-                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                    handleBulkFiles(e.dataTransfer.files);
-                }
-            });
-        }
-
-        function undoLastAction() {
-            if (state.history.length === 0) return;
-            const prevSnapshot = state.history.pop();
-            state.cards = JSON.parse(prevSnapshot);
-            updateUndoButton();
-            renderAll();
-            showToast('이전 작업 상태로 되돌렸습니다.');
-        }
-
-        function updateUndoButton() {
-            const btn = document.getElementById('undo-btn');
-            if (btn) {
-                btn.disabled = state.history.length === 0;
-            }
-        }
-
-        // SVG 아이콘 생성 헬퍼 (샘플 데이터용 깔끔한 벡터 일러스트)
-        function createBadgeSVG(emoji, bgColor) {
-            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-                <rect width="120" height="120" rx="24" fill="${bgColor}"/>
-                <circle cx="60" cy="60" r="44" fill="#ffffff" fill-opacity="0.65"/>
-                <text x="60" y="76" font-size="52" text-anchor="middle" font-family="sans-serif">${emoji}</text>
-            </svg>`;
-            return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
-        }
-
-        // 프리셋 템플릿 데이터 정의
-        const PRESETS = {
-            poli: {
-                config: {
-                    title: '로보카폴리 캐릭터 도감',
-                    subtitle: '브룸스타운 구조대 친구들',
-                    themeColor: '#2563eb',
-                    themeBg: '#eff6ff',
-                    paperSize: 'A4',
-                    orientation: 'portrait',
-                    cols: 5,
-                    rows: 7
-                },
-                items: [
-                    { name: '폴리', sub: '경찰차 구조대장', emoji: '🚓', bg: '#dbeafe', color: '#2563eb' },
-                    { name: '로이', sub: '소방차', emoji: '🚒', bg: '#fee2e2', color: '#dc2626' },
-                    { name: '엠버', sub: '구급차', emoji: '🚑', bg: '#fce7f3', color: '#db2777' },
-                    { name: '헬리', sub: '구조 헬리콥터', emoji: '🚁', bg: '#dcfce7', color: '#16a34a' },
-                    { name: '진', sub: '구조본부 발명가', emoji: '👩‍🔧', bg: '#fef3c7', color: '#d97706' },
-                    { name: '마크', sub: '산악구조대 픽업', emoji: '🚙', bg: '#ffedd5', color: '#ea580c' },
-                    { name: '버키', sub: '산악구조대 버기카', emoji: '🏎️', bg: '#fef9c3', color: '#ca8a04' },
-                    { name: '스쿨비', sub: '스쿨버스', emoji: '🚌', bg: '#fef08a', color: '#eab308' },
-                    { name: '클리니', sub: '청소차', emoji: '🚛', bg: '#d1fae5', color: '#059669' },
-                    { name: '스푸키', sub: '견인차', emoji: '🪝', bg: '#e0e7ff', color: '#4f46e5' },
-                    { name: '캡', sub: '택시', emoji: '🚕', bg: '#fef3c7', color: '#d97706' },
-                    { name: '포스티', sub: '우편배달차', emoji: '🚐', bg: '#fee2e2', color: '#ef4444' },
-                    { name: '덤푸', sub: '덤프트럭', emoji: '🚚', bg: '#ffedd5', color: '#f97316' },
-                    { name: '맥스', sub: '로드롤러', emoji: '🚜', bg: '#fef9c3', color: '#ca8a04' },
-                    { name: '포크', sub: '포크레인', emoji: '🏗️', bg: '#e0f2fe', color: '#0284c7' }
-                ]
-            },
-            tayo: {
-                config: {
-                    title: '꼬마버스 타요 친구들 도감',
-                    subtitle: '신나는 차고지 이야기',
-                    themeColor: '#16a34a',
-                    themeBg: '#f0fdf4',
-                    paperSize: 'A4',
-                    orientation: 'portrait',
-                    cols: 4,
-                    rows: 5
-                },
-                items: [
-                    { name: '타요', sub: '120번 파란버스', emoji: '🚌', bg: '#dbeafe', color: '#2563eb' },
-                    { name: '로기', sub: '1000번 초록버스', emoji: '🚎', bg: '#dcfce7', color: '#16a34a' },
-                    { name: '라니', sub: '02번 노란버스', emoji: '🚐', bg: '#fef9c3', color: '#eab308' },
-                    { name: '가니', sub: '1339번 빨간버스', emoji: '🚍', bg: '#fee2e2', color: '#dc2626' },
-                    { name: '씨투', sub: '시티투어 2층버스', emoji: '🚍', bg: '#ffedd5', color: '#ea580c' },
-                    { name: '하나', sub: '차고지 정비사', emoji: '👩‍🔧', bg: '#fce7f3', color: '#db2777' },
-                    { name: '누리', sub: '친절한 택시', emoji: '🚕', bg: '#fef3c7', color: '#d97706' },
-                    { name: '패트', sub: '경찰차', emoji: '🚓', bg: '#e0e7ff', color: '#4338ca' },
-                    { name: '프랭크', sub: '소방차', emoji: '🚒', bg: '#fee2e2', color: '#b91c1c' },
-                    { name: '앨리스', sub: '구급차', emoji: '🚑', bg: '#fce7f3', color: '#be185d' },
-                    { name: '토토', sub: '견인차', emoji: '🚛', bg: '#f3e8ff', color: '#7e22ce' },
-                    { name: '봉봉', sub: '아기 미니버스', emoji: '🚐', bg: '#e0f2fe', color: '#0284c7' }
-                ]
-            },
-            superwings: {
-                config: {
-                    title: '출동! 슈퍼윙스 캐릭터 도감',
-                    subtitle: '세상을 달리는 택배 비행기',
-                    themeColor: '#dc2626',
-                    themeBg: '#fef2f2',
-                    paperSize: 'A4',
-                    orientation: 'portrait',
-                    cols: 4,
-                    rows: 5
-                },
-                items: [
-                    { name: '호기', sub: '세상에서 가장 빠른 비행기', emoji: '✈️', bg: '#fee2e2', color: '#dc2626' },
-                    { name: '아리', sub: '친절한 구조 비행기', emoji: '🛩️', bg: '#fce7f3', color: '#db2777' },
-                    { name: '도니', sub: '만능 공구 비행기', emoji: '🛠️', bg: '#fef9c3', color: '#ca8a04' },
-                    { name: '재롬', sub: '댄싱 스턴트 비행기', emoji: '🚀', bg: '#dbeafe', color: '#2563eb' },
-                    { name: '봉반장', sub: '경찰 비행기', emoji: '🚓', bg: '#e0e7ff', color: '#3730a3' },
-                    { name: '미나', sub: '잠수 탐험 비행기', emoji: '🤿', bg: '#cffafe', color: '#0891b2' },
-                    { name: '다인', sub: '공룡 변신 비행기', emoji: '🦕', bg: '#dcfce7', color: '#15803d' },
-                    { name: '주주', sub: '우주 탐사 비행기', emoji: '🛸', bg: '#f3e8ff', color: '#7e22ce' }
-                ]
-            },
-            songbook: {
-                config: {
-                    title: '우리 아이 애창 동요 노래북',
-                    subtitle: '버튼을 누르며 함께 불러요!',
-                    themeColor: '#ec4899',
-                    themeBg: '#fdf2f8',
-                    paperSize: 'A4',
-                    orientation: 'portrait',
-                    cols: 2,
-                    rows: 4
-                },
-                items: [
-                    { name: '1. 상어가족', sub: '아기 상어 뚜루루뚜루 귀여운~', emoji: '🦈', bg: '#e0f2fe', color: '#0284c7' },
-                    { name: '2. 곰 세 마리', sub: '곰 세 마리가 한 집에 있어~', emoji: '🐻', bg: '#fef3c7', color: '#d97706' },
-                    { name: '3. 작은 별', sub: '반짝 반짝 작은 별 아름답게 비치네', emoji: '⭐', bg: '#fef9c3', color: '#eab308' },
-                    { name: '4. 나비야', sub: '나비야 나비야 이리 날아 오너라', emoji: '🦋', bg: '#fce7f3', color: '#db2777' },
-                    { name: '5. 올챙이와 개구리', sub: '개울가에 올챙이 한 마리~', emoji: '🐸', bg: '#dcfce7', color: '#16a34a' },
-                    { name: '6. 비행기', sub: '떴다 떴다 비행기 날아라 날아라', emoji: '✈️', bg: '#fee2e2', color: '#dc2626' },
-                    { name: '7. 산토끼', sub: '산토끼 토끼야 어디를 가느냐', emoji: '🐰', bg: '#f3e8ff', color: '#7e22ce' },
-                    { name: '8. 거미', sub: '거미가 줄을 타고 올라갑니다', emoji: '🕷️', bg: '#f1f5f9', color: '#475569' }
-                ]
-            },
-            empty: {
-                config: {
-                    title: '나만의 캐릭터 도감',
-                    subtitle: '사진을 등록해 완성해보세요',
-                    themeColor: '#2563eb',
-                    themeBg: '#eff6ff',
-                    paperSize: 'A4',
-                    orientation: 'portrait',
-                    cols: 4,
-                    rows: 5
-                },
-                items: []
-            }
-        };
-
+        // 6. 줌(확대/축소) 및 고해상도 이미지 저장 (iOS 사진첩 직행 지원)
         // ==========================================
-        // 2. 초기화 및 UI 동기화
-        // ==========================================
-        window.onload = function () {
-            registerInlinePWAManifest();
-            if (window.lucide) {
-                lucide.createIcons();
-            }
-            setupDragAndDropZone();
+        let generatedExportItems = [];
 
-            // 이전 자동 저장 데이터가 있으면 복구하고, 없으면 기본 폴리 프리셋 로드
-            const restored = loadFromAutoSave();
-            if (restored) {
-                syncControlsWithState();
-                renderAll(true);
-                showToast('이전 작업 상태를 자동으로 복구했습니다.');
-            } else {
-                loadPresetTemplate('poli', true);
-            }
-
-            // 화면 크기에 맞춰 초기 뷰 및 줌 배율 설정
-            if (window.innerWidth <= 960) {
-                switchMobileView('cards');
-            } else {
-                fitZoomToScreen();
-            }
-
-            window.addEventListener('resize', () => {
-                if (window.innerWidth > 960 && !state.isFullZoom) {
-                    fitZoomToScreen();
-                }
-            });
-
-            // 키보드 단축키 Ctrl+Z / Cmd+Z 실행 취소 지원
-            window.addEventListener('keydown', (e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-                    const activeTag = document.activeElement?.tagName?.toLowerCase();
-                    if (activeTag !== 'input' && activeTag !== 'textarea') {
-                        e.preventDefault();
-                        undoLastAction();
-                    }
-                }
-            });
-        };
-
-        function showToast(message) {
-            const toast = document.getElementById('toast-msg');
-            document.getElementById('toast-text').textContent = message;
-            toast.classList.remove('translate-y-20', 'opacity-0');
-            setTimeout(() => {
-                toast.classList.add('translate-y-20', 'opacity-0');
-            }, 2600);
-        }
-
-        function openConfirmDialog(title, desc, onConfirm) {
-            document.getElementById('confirm-title').textContent = title;
-            document.getElementById('confirm-desc').textContent = desc;
-            const okBtn = document.getElementById('confirm-ok-btn');
-            okBtn.onclick = () => {
-                closeConfirmDialog();
-                onConfirm();
-            };
-            document.getElementById('confirm-dialog').classList.remove('hidden');
-            document.getElementById('confirm-dialog').classList.add('flex');
-        }
-
-        function closeConfirmDialog() {
-            document.getElementById('confirm-dialog').classList.add('hidden');
-            document.getElementById('confirm-dialog').classList.remove('flex');
-        }
-
-        // 탭 전환
-        function switchTab(tabName) {
-            ['design', 'upload', 'cards'].forEach(t => {
-                const btn = document.getElementById(`tab-btn-${t}`);
-                const content = document.getElementById(`tab-content-${t}`);
-                if (t === tabName) {
-                    btn.className = 'flex-1 py-2.5 text-xs sm:text-sm font-bold text-blue-600 border-b-2 border-blue-600 bg-white flex items-center justify-center gap-1.5';
-                    content.classList.remove('hidden');
-                } else {
-                    btn.className = 'flex-1 py-2.5 text-xs sm:text-sm font-medium text-slate-500 hover:text-slate-700 flex items-center justify-center gap-1.5';
-                    content.classList.add('hidden');
-                }
-            });
-            lucide.createIcons();
-        }
-
-        // 프리셋 불러오기
-        function loadPresetTemplate(key, silent = false) {
-            if (!key || !PRESETS[key]) return;
-            if (!silent) pushHistory();
-            const preset = PRESETS[key];
-            Object.assign(state.config, preset.config);
-
-            if (key === 'empty') {
-                // 빈 카드 8칸 생성
-                state.cards = Array.from({ length: 8 }, (_, i) => ({
-                    id: 'card_' + Date.now() + '_' + i,
-                    name: '',
-                    sub: '',
-                    image: null,
-                    cropX: 50,
-                    cropY: 50,
-                    cropZoom: 100,
-                    color: state.config.themeColor
-                }));
-            } else {
-                state.cards = preset.items.map((item, idx) => ({
-                    id: 'card_' + Date.now() + '_' + idx,
-                    name: item.name,
-                    sub: item.sub,
-                    image: createBadgeSVG(item.emoji, item.bg),
-                    cropX: 50,
-                    cropY: 50,
-                    cropZoom: 100,
-                    color: item.color || state.config.themeColor
-                }));
-            }
-
-            syncControlsWithState();
-            renderAll();
-            if (!silent) {
-                showToast('선택한 템플릿이 적용되었습니다.');
-                document.getElementById('sample-loader').value = "";
-            }
-        }
-
-        // 상태값과 좌측 UI 컨트롤 동기화
-        function syncControlsWithState() {
-            const c = state.config;
-            document.getElementById('input-title').value = c.title;
-            document.getElementById('input-subtitle').value = c.subtitle;
-            document.getElementById('select-header-style').value = c.headerStyle;
-            document.getElementById('input-theme-color').value = c.themeColor;
-            document.getElementById('brand-icon').style.backgroundColor = c.themeColor;
-
-            // 용지 크기 버튼 스타일
-            ['A4', 'A5'].forEach(sz => {
-                const btn = document.getElementById(`btn-size-${sz}`);
-                btn.className = c.paperSize === sz
-                    ? 'py-1 text-xs font-bold rounded-md bg-white text-blue-600 shadow-sm'
-                    : 'py-1 text-xs font-medium rounded-md text-slate-600';
-            });
-
-            // 방향 버튼 스타일
-            ['portrait', 'landscape'].forEach(or => {
-                const btn = document.getElementById(`btn-orient-${or}`);
-                btn.className = c.orientation === or
-                    ? 'py-1 text-xs font-bold rounded-md bg-white text-blue-600 shadow-sm'
-                    : 'py-1 text-xs font-medium rounded-md text-slate-600';
-            });
-
-            document.getElementById('range-cols').value = c.cols;
-            document.getElementById('val-cols').textContent = c.cols;
-            document.getElementById('range-rows').value = c.rows;
-            document.getElementById('val-rows').textContent = c.rows;
-            document.getElementById('cards-per-page-info').textContent = `${c.cols * c.rows}개`;
-
-            document.getElementById('range-margin').value = c.margin;
-            document.getElementById('val-margin').textContent = c.margin;
-            document.getElementById('range-gap').value = c.gap;
-            document.getElementById('val-gap').textContent = c.gap;
-
-            document.getElementById('select-img-fit').value = c.imgFit;
-            document.getElementById('select-card-style').value = c.cardStyle;
-            document.getElementById('range-font-scale').value = c.fontScale || 100;
-            document.getElementById('val-font-scale').textContent = c.fontScale || 100;
-
-            document.getElementById('chk-show-number').checked = c.showNumber;
-            document.getElementById('select-number-format').value = c.numberFormat || 'plain';
-            document.getElementById('input-start-number').value = c.startNumber ?? 1;
-
-            const numRow = document.getElementById('number-options-row');
-            if (numRow) {
-                numRow.style.opacity = c.showNumber ? '1' : '0.45';
-                numRow.style.pointerEvents = c.showNumber ? 'auto' : 'none';
-            }
-
-            document.getElementById('chk-show-sub').checked = c.showSub;
-            document.getElementById('chk-show-footer').checked = c.showFooter;
-        }
-
-        function updateConfig(key, value) {
-            state.config[key] = value;
-            syncControlsWithState();
-            renderPreviewSheets();
-            scheduleAutoSave();
-        }
-
-        function setGrid(cols, rows) {
-            state.config.cols = cols;
-            state.config.rows = rows;
-            syncControlsWithState();
-            renderPreviewSheets();
-            scheduleAutoSave();
-            showToast(`${cols}열 × ${rows}행 그리드로 변경되었습니다.`);
-        }
-
-        function applyThemeColor(hex, lightBg = null) {
-            state.config.themeColor = hex;
-            state.config.themeBg = lightBg || hex + '15'; // 연한 투명 배경
-            document.getElementById('input-theme-color').value = hex;
-            document.getElementById('brand-icon').style.backgroundColor = hex;
-            renderPreviewSheets();
-            scheduleAutoSave();
-        }
-
-        // ==========================================
-        // 3. 사진 일괄 등록 및 자동 리사이징·압축 최적화
-        // ==========================================
-        // 고해상도 이미지를 최대 변 700px, 품질 0.85로 자동 압축 (SVG는 원본 유지)
-        function compressImageFile(file, maxDimension = 700, quality = 0.85) {
-            return new Promise((resolve) => {
-                if (file.type === 'image/svg+xml') {
-                    const reader = new FileReader();
-                    reader.onload = (e) => resolve(e.target.result);
-                    reader.readAsDataURL(file);
-                    return;
-                }
-
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    const img = new Image();
-                    img.onload = () => {
-                        let { width, height } = img;
-                        if (width > maxDimension || height > maxDimension) {
-                            if (width >= height) {
-                                height = Math.round((height * maxDimension) / width);
-                                width = maxDimension;
-                            } else {
-                                width = Math.round((width * maxDimension) / height);
-                                height = maxDimension;
-                            }
-                        }
-
-                        const canvas = document.createElement('canvas');
-                        canvas.width = width;
-                        canvas.height = height;
-                        const ctx = canvas.getContext('2d');
-
-                        // 투명 배경(PNG/WEBP) 보존 여부를 판별해 PNG 또는 JPEG로 출력
-                        const hasAlpha = file.type === 'image/png' || file.type === 'image/webp';
-                        if (!hasAlpha) {
-                            ctx.fillStyle = '#ffffff';
-                            ctx.fillRect(0, 0, width, height);
-                        }
-                        ctx.drawImage(img, 0, 0, width, height);
-
-                        // PNG라도 투명 픽셀이 없으면 JPEG로 압축해 용량을 70% 이상 절감
-                        let outputDataUrl;
-                        if (hasAlpha) {
-                            const imageData = ctx.getImageData(0, 0, width, height).data;
-                            let isTransparent = false;
-                            for (let i = 3; i < imageData.length; i += 16) {
-                                if (imageData[i] < 250) {
-                                    isTransparent = true;
-                                    break;
-                                }
-                            }
-                            if (isTransparent) {
-                                outputDataUrl = canvas.toDataURL('image/webp', quality);
-                            } else {
-                                // 불투명 PNG는 흰 배경 채운 뒤 JPEG 압축
-                                const opaqueCanvas = document.createElement('canvas');
-                                opaqueCanvas.width = width;
-                                opaqueCanvas.height = height;
-                                const oCtx = opaqueCanvas.getContext('2d');
-                                oCtx.fillStyle = '#ffffff';
-                                oCtx.fillRect(0, 0, width, height);
-                                oCtx.drawImage(img, 0, 0, width, height);
-                                outputDataUrl = opaqueCanvas.toDataURL('image/jpeg', quality);
-                            }
-                        } else {
-                            outputDataUrl = canvas.toDataURL('image/jpeg', quality);
-                        }
-                        resolve(outputDataUrl);
-                    };
-                    img.onerror = () => resolve(e.target.result);
-                    img.src = e.target.result;
-                };
-                reader.readAsDataURL(file);
-            });
-        }
-
-        // 파일명 정제 함수 (예: "01_로보카 폴리_최종.png" -> "로보카 폴리")
-        function cleanFileName(filename) {
-            // 확장자 제거
-            let name = filename.replace(/\.[^/.]+$/, "");
-            // 앞쪽 번호 및 구분자 제거 (예: 01_, 1., 002-, (1) 등)
-            name = name.replace(/^[\d\s\-_.()]+/, "");
-            // 언더스코어나 하이픈을 공백으로 변환
-            name = name.replace(/[_-]+/g, " ").trim();
-            return name || filename.replace(/\.[^/.]+$/, "");
-        }
-
-        async function handleBulkFiles(fileList) {
-            const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
-            if (files.length === 0) {
-                showToast('이미지 파일만 업로드할 수 있습니다.');
-                return;
-            }
-
-            pushHistory();
-
-            // 파일명 자연어 오름차순 정렬 (01, 02, 10 순서 보장)
-            files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-
-            const autoName = document.getElementById('opt-auto-name').checked;
-            const mode = document.querySelector('input[name="upload-mode"]:checked').value;
-
-            showToast(`${files.length}장의 이미지를 최적화하여 등록 중입니다...`);
-
-            const uploadedItems = [];
-            for (const file of files) {
-                const compressedUrl = await compressImageFile(file, 700, 0.85);
-                uploadedItems.push({
-                    name: autoName ? cleanFileName(file.name) : '',
-                    image: compressedUrl
-                });
-            }
-
-            if (mode === 'fill-empty') {
-                let itemIdx = 0;
-                // 기존 카드 중 이미지가 비어있는 칸부터 채움
-                for (let i = 0; i < state.cards.length && itemIdx < uploadedItems.length; i++) {
-                    if (!state.cards[i].image) {
-                        state.cards[i].image = uploadedItems[itemIdx].image;
-                        state.cards[i].cropX = 50;
-                        state.cards[i].cropY = 50;
-                        state.cards[i].cropZoom = 100;
-                        if (autoName && !state.cards[i].name) {
-                            state.cards[i].name = uploadedItems[itemIdx].name;
-                        }
-                        itemIdx++;
-                    }
-                }
-                // 남은 사진은 새 카드로 추가
-                while (itemIdx < uploadedItems.length) {
-                    state.cards.push({
-                        id: 'card_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
-                        name: uploadedItems[itemIdx].name,
-                        sub: '',
-                        image: uploadedItems[itemIdx].image,
-                        cropX: 50,
-                        cropY: 50,
-                        cropZoom: 100,
-                        color: state.config.themeColor
-                    });
-                    itemIdx++;
-                }
-            } else {
-                // 모두 새 카드로 추가
-                uploadedItems.forEach((item, idx) => {
-                    state.cards.push({
-                        id: 'card_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).substr(2, 4),
-                        name: item.name,
-                        sub: '',
-                        image: item.image,
-                        cropX: 50,
-                        cropY: 50,
-                        cropZoom: 100,
-                        color: state.config.themeColor
-                    });
-                });
-            }
-
-            document.getElementById('bulk-file-input').value = '';
-            renderAll();
-            showToast(`${uploadedItems.length}장의 사진이 자동 최적화되어 등록되었습니다!`);
-        }
-
-        // ==========================================
-        // 4. 카드 CRUD 및 순서 정렬
-        // ==========================================
-        function addNewCard() {
-            pushHistory();
-            state.cards.push({
-                id: 'card_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
-                name: `캐릭터 ${state.cards.length + 1}`,
-                sub: '',
-                image: null,
-                cropX: 50,
-                cropY: 50,
-                cropZoom: 100,
-                color: state.config.themeColor
-            });
-            renderAll();
-        }
-
-        function addEmptyCards(count) {
-            pushHistory();
-            for (let i = 0; i < count; i++) {
-                state.cards.push({
-                    id: 'card_' + Date.now() + '_' + i + '_' + Math.random().toString(36).substr(2, 4),
-                    name: '',
-                    sub: '',
-                    image: null,
-                    cropX: 50,
-                    cropY: 50,
-                    cropZoom: 100,
-                    color: state.config.themeColor
-                });
-            }
-            renderAll();
-            showToast(`빈 카드 ${count}칸이 추가되었습니다.`);
-        }
-
-        function fillRemainingPage() {
-            const perPage = state.config.cols * state.config.rows;
-            const remainder = state.cards.length % perPage;
-            const needed = remainder === 0 && state.cards.length > 0 ? 0 : perPage - remainder;
-            if (needed === 0) {
-                showToast('현재 페이지가 이미 가득 차 있습니다.');
-                return;
-            }
-            addEmptyCards(needed);
-        }
-
-        function deleteCard(index) {
-            pushHistory();
-            state.cards.splice(index, 1);
-            renderAll();
-        }
-
-        function moveCard(index, direction) {
-            const target = index + direction;
-            if (target < 0 || target >= state.cards.length) return;
-            pushHistory();
-            const temp = state.cards[index];
-            state.cards[index] = state.cards[target];
-            state.cards[target] = temp;
-            renderAll();
-        }
-
-        function reorderCardToIndex(fromIndex, toIndex) {
-            if (fromIndex === null || toIndex === null || fromIndex === toIndex) return;
-            if (fromIndex < 0 || fromIndex >= state.cards.length || toIndex < 0 || toIndex >= state.cards.length) return;
-            pushHistory();
-            const [movedItem] = state.cards.splice(fromIndex, 1);
-            state.cards.splice(toIndex, 0, movedItem);
-            renderAll();
-            showToast(`카드를 ${toIndex + 1}번 위치로 이동했습니다.`);
-        }
-
-        function confirmClearAll() {
-            openConfirmDialog(
-                '모든 카드 삭제',
-                '현재 작업 중인 모든 카드가 삭제됩니다. 계속하시겠습니까?',
-                () => {
-                    pushHistory();
-                    state.cards = [];
-                    renderAll();
-                    showToast('모든 카드가 초기화되었습니다.');
-                }
-            );
-        }
-
-        // 텍스트 일괄 입력 파싱 및 모달 관리
-        function parseBulkNameInput(rawText) {
-            if (!rawText || !rawText.trim()) return [];
-            // 줄바꿈으로 1차 분리 후, 각 줄에 쉼표가 포함되어 있으면 추가 분리 (단, 파이프 '|' 구분자 우선 존중)
-            const rawLines = rawText.split(/\r?\n/);
-            const tokens = [];
-            rawLines.forEach(line => {
-                const trimmedLine = line.trim();
-                if (!trimmedLine) return;
-                if (trimmedLine.includes(',')) {
-                    trimmedLine.split(',').forEach(part => {
-                        if (part.trim()) tokens.push(part.trim());
-                    });
-                } else {
-                    tokens.push(trimmedLine);
-                }
-            });
-
-            return tokens.map(token => {
-                // 파이프(|)로 부가설명 분리 ("이름 | 부가설명")
-                const pipeParts = token.split('|');
-                let rawName = pipeParts[0].trim();
-                const sub = pipeParts.slice(1).join('|').trim();
-
-                // 앞쪽 번호 목록 패턴 제거 ("1. 타요", "02) 로기", "3- 라니", "(4) 가니", "#5 씨투")
-                rawName = rawName.replace(/^\s*(?:\(?\d+\)?[\.\)\-:\s]+|#\d+\s+)/, '').trim();
-
-                return {
-                    name: rawName,
-                    sub: sub
-                };
-            }).filter(item => item.name.length > 0);
-        }
-
-        function updateBulkParsedPreview() {
-            const raw = document.getElementById('bulk-text-area').value;
-            const parsed = parseBulkNameInput(raw);
-            document.getElementById('bulk-parsed-count').textContent = `인식된 이름: ${parsed.length}개`;
-        }
-
-        function openBulkTextModal() {
-            document.getElementById('bulk-text-modal').classList.remove('hidden');
-            document.getElementById('bulk-text-modal').classList.add('flex');
-            updateBulkParsedPreview();
-            document.getElementById('bulk-text-area').focus();
-        }
-
-        function closeBulkTextModal() {
-            document.getElementById('bulk-text-modal').classList.add('hidden');
-            document.getElementById('bulk-text-modal').classList.remove('flex');
-        }
-
-        function processBulkText() {
-            const raw = document.getElementById('bulk-text-area').value;
-            const parsedItems = parseBulkNameInput(raw);
-            if (parsedItems.length === 0) {
-                showToast('입력된 캐릭터 이름이 없습니다.');
-                return;
-            }
-
-            pushHistory();
-            const mode = document.querySelector('input[name="bulk-text-mode"]:checked').value;
-
-            if (mode === 'overwrite-names') {
-                // 기존 카드 순서대로 이름/부가설명만 덮어쓰고 사진은 유지
-                parsedItems.forEach((item, idx) => {
-                    if (idx < state.cards.length) {
-                        state.cards[idx].name = item.name;
-                        if (item.sub) state.cards[idx].sub = item.sub;
-                    } else {
-                        state.cards.push({
-                            id: 'card_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).substr(2, 4),
-                            name: item.name,
-                            sub: item.sub,
-                            image: null,
-                            cropX: 50,
-                            cropY: 50,
-                            cropZoom: 100,
-                            color: state.config.themeColor
-                        });
-                    }
-                });
-                showToast(`${parsedItems.length}개의 이름이 기존 카드에 순서대로 적용되었습니다.`);
-            } else if (mode === 'append') {
-                parsedItems.forEach((item, idx) => {
-                    state.cards.push({
-                        id: 'card_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).substr(2, 4),
-                        name: item.name,
-                        sub: item.sub,
-                        image: null,
-                        cropX: 50,
-                        cropY: 50,
-                        cropZoom: 100,
-                        color: state.config.themeColor
-                    });
-                });
-                showToast(`${parsedItems.length}개의 새 카드가 추가되었습니다.`);
-            } else {
-                // replace: 전체 초기화 후 새로 만들기
-                state.cards = parsedItems.map((item, idx) => ({
-                    id: 'card_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).substr(2, 4),
-                    name: item.name,
-                    sub: item.sub,
-                    image: null,
-                    cropX: 50,
-                    cropY: 50,
-                    cropZoom: 100,
-                    color: state.config.themeColor
-                }));
-                showToast(`전체 초기화 후 ${parsedItems.length}개의 카드가 새로 생성되었습니다.`);
-            }
-
-            document.getElementById('bulk-text-area').value = '';
-            closeBulkTextModal();
-            renderAll();
-        }
-
-        // 개별 카드 상세 편집 및 사진 크롭(위치/줌) 조정 모달
-        let editingCardTempImage = null;
-
-        function openCardEditModal(cardId) {
-            const card = state.cards.find(c => c.id === cardId);
-            if (!card) return;
-            document.getElementById('edit-card-id').value = card.id;
-            document.getElementById('edit-card-name').value = card.name;
-            document.getElementById('edit-card-sub').value = card.sub;
-            document.getElementById('edit-card-color').value = card.color || state.config.themeColor;
-            editingCardTempImage = card.image;
-
-            document.getElementById('edit-crop-x').value = card.cropX ?? 50;
-            document.getElementById('edit-crop-y').value = card.cropY ?? 50;
-            document.getElementById('edit-crop-zoom').value = card.cropZoom ?? 100;
-            updateModalImagePreview();
-
-            document.getElementById('card-edit-modal').classList.remove('hidden');
-            document.getElementById('card-edit-modal').classList.add('flex');
-        }
-
-        function updateModalImagePreview() {
-            const box = document.getElementById('edit-card-img-preview');
-            const cropBox = document.getElementById('crop-controls-box');
-            const cx = parseInt(document.getElementById('edit-crop-x').value, 10) || 50;
-            const cy = parseInt(document.getElementById('edit-crop-y').value, 10) || 50;
-            const cz = parseInt(document.getElementById('edit-crop-zoom').value, 10) || 100;
-
-            document.getElementById('val-crop-x').textContent = cx;
-            document.getElementById('val-crop-y').textContent = cy;
-            document.getElementById('val-crop-zoom').textContent = cz;
-
-            if (editingCardTempImage) {
-                cropBox.style.opacity = '1';
-                cropBox.style.pointerEvents = 'auto';
-                const fitClass = (cz > 100 || state.config.imgFit === 'cover') ? 'object-cover' : 'object-contain';
-                const scaleStyle = cz > 100 ? `transform: scale(${cz / 100}); transform-origin: ${cx}% ${cy}%;` : '';
-                box.innerHTML = `<img src="${editingCardTempImage}" class="w-full h-full ${fitClass} transition-transform duration-75" style="object-position: ${cx}% ${cy}%; ${scaleStyle}">`;
-            } else {
-                cropBox.style.opacity = '0.45';
-                cropBox.style.pointerEvents = 'none';
-                box.innerHTML = `<span class="text-xs text-slate-400">이미지 없음</span>`;
-            }
-        }
-
-        function updateModalImageCrop() {
-            updateModalImagePreview();
-        }
-
-        function resetModalImageCrop() {
-            document.getElementById('edit-crop-x').value = 50;
-            document.getElementById('edit-crop-y').value = 50;
-            document.getElementById('edit-crop-zoom').value = 100;
-            updateModalImagePreview();
-        }
-
-        async function handleSingleCardImage(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            const compressedUrl = await compressImageFile(file, 700, 0.85);
-            editingCardTempImage = compressedUrl;
-            if (!document.getElementById('edit-card-name').value) {
-                document.getElementById('edit-card-name').value = cleanFileName(file.name);
-            }
-            resetModalImageCrop();
-        }
-
-        function removeSingleCardImage() {
-            editingCardTempImage = null;
-            updateModalImagePreview();
-        }
-
-        function closeCardEditModal() {
-            document.getElementById('card-edit-modal').classList.add('hidden');
-            document.getElementById('card-edit-modal').classList.remove('flex');
-        }
-
-        function saveCardEditModal() {
-            const id = document.getElementById('edit-card-id').value;
-            const card = state.cards.find(c => c.id === id);
-            if (card) {
-                pushHistory();
-                card.name = document.getElementById('edit-card-name').value;
-                card.sub = document.getElementById('edit-card-sub').value;
-                card.color = document.getElementById('edit-card-color').value;
-                card.image = editingCardTempImage;
-                card.cropX = parseInt(document.getElementById('edit-crop-x').value, 10) || 50;
-                card.cropY = parseInt(document.getElementById('edit-crop-y').value, 10) || 50;
-                card.cropZoom = parseInt(document.getElementById('edit-crop-zoom').value, 10) || 100;
-            }
-            closeCardEditModal();
-            renderAll();
-            showToast('카드가 수정되었습니다.');
-        }
-
-        function deleteCardFromModal() {
-            const id = document.getElementById('edit-card-id').value;
-            const idx = state.cards.findIndex(c => c.id === id);
-            if (idx !== -1) {
-                pushHistory();
-                state.cards.splice(idx, 1);
-            }
-            closeCardEditModal();
-            renderAll();
-            showToast('카드가 삭제되었습니다.');
-        }
-
-        // ==========================================
-        // 5. 렌더링 엔진 (좌측 리스트 & 우측 용지 시트)
-        // ==========================================
-        function renderAll(skipSave = false) {
-            document.getElementById('card-count-badge').textContent = state.cards.length;
-            const mobCountEl = document.getElementById('mob-card-count');
-            if (mobCountEl) mobCountEl.textContent = state.cards.length;
-            updateUndoButton();
-            renderCardEditorList();
-            renderPreviewSheets();
-            if (!skipSave) scheduleAutoSave();
-        }
-
-        // 좌측 탭 3: 카드 목록 렌더링 (전용 ≡ 드래그 핸들로 스크롤과 순서 이동 분리)
-        let dragSrcIndex = null;
-        let previewDragSrcIndex = null;
-        let isDraggingCard = false;
-
-        function handleListThumbnailClick(cardId) {
-            if (state.quickPhotoMode) {
-                triggerQuickPhotoForCard(cardId);
-            } else {
-                openCardEditModal(cardId);
-            }
-        }
-
-        function renderCardEditorList() {
-            const container = document.getElementById('card-editor-list');
-            if (state.cards.length === 0) {
-                container.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">등록된 카드가 없습니다.<br>사진을 일괄 등록하거나 새 카드를 추가하세요.</div>`;
-                return;
-            }
-
-            container.innerHTML = state.cards.map((card, idx) => `
-                <div data-list-index="${idx}"
-                    ondragover="onListDragOver(event)"
-                    ondrop="onListDrop(event, ${idx})"
-                    class="flex items-center gap-2 p-2 bg-slate-50 hover:bg-white border border-slate-200 rounded-xl transition group">
-                    
-                    <span class="text-[11px] font-bold text-slate-400 w-5 text-center shrink-0">${idx + 1}</span>
-
-                    <!-- 썸네일 클릭 시 상세 편집 또는 빠른 사진 교체 -->
-                    <div onclick="handleListThumbnailClick('${card.id}')" class="w-11 h-11 rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer relative">
-                        ${card.image
-                            ? `<img src="${card.image}" class="w-full h-full object-contain">`
-                            : `<i data-lucide="image-plus" class="w-4 h-4 text-slate-300"></i>`
-                        }
-                    </div>
-
-                    <!-- 인라인 이름/부제목 수정 -->
-                    <div class="flex-1 min-w-0 space-y-1">
-                        <input type="text" value="${escapeHtml(card.name)}" placeholder="캐릭터 이름"
-                            onchange="updateCardField(${idx}, 'name', this.value)"
-                            class="w-full text-xs font-bold text-slate-800 bg-transparent border-b border-transparent focus:border-blue-500 focus:bg-white px-1 py-0.5 outline-none">
-                        <input type="text" value="${escapeHtml(card.sub)}" placeholder="역할/부제목 (선택)"
-                            onchange="updateCardField(${idx}, 'sub', this.value)"
-                            class="w-full text-[11px] text-slate-500 bg-transparent border-b border-transparent focus:border-blue-500 focus:bg-white px-1 py-0.5 outline-none">
-                    </div>
-
-                    <!-- 삭제 버튼 및 전용 드래그 핸들(≡) -->
-                    <div class="flex items-center gap-1 shrink-0">
-                        <button onclick="deleteCard(${idx})" title="삭제" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                        <div draggable="true"
-                            ondragstart="onListHandleDragStart(event, ${idx})"
-                            ondragend="onListHandleDragEnd(event)"
-                            ontouchstart="onListHandleTouchStart(event, ${idx})"
-                            ontouchmove="onListHandleTouchMove(event)"
-                            ontouchend="onListHandleTouchEnd()"
-                            title="손잡이를 잡고 위아래로 끌어 순서 변경"
-                            class="drag-handle-touch cursor-grab active:cursor-grabbing p-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-300 shadow-2xs">
-                            <i data-lucide="grip-horizontal" class="w-4 h-4"></i>
-                        </div>
-                    </div>
-                </div>
-            `).join('');
-            lucide.createIcons();
-        }
-
-        function updateCardField(idx, field, val) {
-            if (state.cards[idx] && state.cards[idx][field] !== val) {
-                pushHistory();
-                state.cards[idx][field] = val;
-                renderPreviewSheets();
-                scheduleAutoSave();
-            }
-        }
-
-        function onListHandleDragStart(e, idx) {
-            dragSrcIndex = idx;
-            const row = e.currentTarget.closest('[data-list-index]');
-            if (row) row.classList.add('card-dragging');
-            e.dataTransfer.effectAllowed = 'move';
-        }
-        function onListDragOver(e) {
-            e.preventDefault();
-        }
-        function onListDrop(e, targetIdx) {
-            e.preventDefault();
-            if (dragSrcIndex === null || dragSrcIndex === targetIdx) return;
-            const from = dragSrcIndex;
-            dragSrcIndex = null;
-            reorderCardToIndex(from, targetIdx);
-        }
-        function onListHandleDragEnd(e) {
-            document.querySelectorAll('[data-list-index]').forEach(el => el.classList.remove('card-dragging'));
-            dragSrcIndex = null;
-        }
-
-        // 카드 목록 전용 드래그 핸들(≡) 모바일 터치 이동
-        let listTouchState = { active: false, fromIdx: null, targetIdx: null, ghostEl: null };
-
-        function onListHandleTouchStart(e, idx) {
-            if (e.touches.length !== 1) return;
-            e.stopPropagation();
-            const touch = e.touches[0];
-            const row = e.currentTarget.closest('[data-list-index]');
-            if (!row) return;
-
-            listTouchState.active = true;
-            listTouchState.fromIdx = idx;
-            listTouchState.targetIdx = idx;
-
-            const rect = row.getBoundingClientRect();
-            const ghost = row.cloneNode(true);
-            ghost.classList.add('touch-drag-ghost');
-            ghost.style.width = rect.width + 'px';
-            ghost.style.height = rect.height + 'px';
-            ghost.style.left = (rect.left + rect.width / 2) + 'px';
-            ghost.style.top = touch.clientY + 'px';
-            document.body.appendChild(ghost);
-            listTouchState.ghostEl = ghost;
-
-            row.classList.add('card-dragging');
-            if (navigator.vibrate) navigator.vibrate(25);
-        }
-
-        function onListHandleTouchMove(e) {
-            if (!listTouchState.active) return;
-            e.preventDefault();
-            const touch = e.touches[0];
-            if (listTouchState.ghostEl) {
-                listTouchState.ghostEl.style.top = touch.clientY + 'px';
-            }
-
-            document.querySelectorAll('[data-list-index]').forEach(el => el.classList.remove('preview-drop-target'));
-            const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
-            const targetRow = elemBelow ? elemBelow.closest('[data-list-index]') : null;
-            if (targetRow) {
-                const tIdx = parseInt(targetRow.getAttribute('data-list-index'), 10);
-                if (!isNaN(tIdx) && tIdx !== listTouchState.fromIdx) {
-                    targetRow.classList.add('preview-drop-target');
-                    listTouchState.targetIdx = tIdx;
-                }
-            }
-        }
-
-        function onListHandleTouchEnd() {
-            if (!listTouchState.active) return;
-            if (listTouchState.ghostEl) {
-                listTouchState.ghostEl.remove();
-                listTouchState.ghostEl = null;
-            }
-            document.querySelectorAll('[data-list-index]').forEach(el => {
-                el.classList.remove('card-dragging', 'preview-drop-target');
-            });
-
-            const { fromIdx, targetIdx } = listTouchState;
-            listTouchState.active = false;
-            listTouchState.fromIdx = null;
-            listTouchState.targetIdx = null;
-
-            if (fromIdx !== null && targetIdx !== null && fromIdx !== targetIdx) {
-                reorderCardToIndex(fromIdx, targetIdx);
-            }
-        }
-
-        // 미리보기 시트 위 카드 전용 손잡이(≡) 드래그 앤 드롭 핸들러
-        function onPreviewHandleDragStart(e, globalIdx) {
-            e.stopPropagation();
-            previewDragSrcIndex = globalIdx;
-            isDraggingCard = true;
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', String(globalIdx));
-            const cardEl = e.currentTarget.closest('[data-card-global-idx]');
-            if (cardEl) setTimeout(() => cardEl.classList.add('preview-card-dragging'), 0);
-        }
-
-        function onPreviewCardDragOver(e, globalIdx) {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
-            if (previewDragSrcIndex !== null && previewDragSrcIndex !== globalIdx) {
-                e.currentTarget.classList.add('preview-drop-target');
-            }
-        }
-
-        function onPreviewCardDragLeave(e) {
-            e.currentTarget.classList.remove('preview-drop-target');
-        }
-
-        function onPreviewCardDrop(e, targetGlobalIdx) {
-            e.preventDefault();
-            e.currentTarget.classList.remove('preview-drop-target');
-            const fromIdx = previewDragSrcIndex !== null
-                ? previewDragSrcIndex
-                : parseInt(e.dataTransfer.getData('text/plain'), 10);
-            previewDragSrcIndex = null;
-            setTimeout(() => { isDraggingCard = false; }, 50);
-
-            if (!isNaN(fromIdx) && fromIdx !== targetGlobalIdx) {
-                reorderCardToIndex(fromIdx, targetGlobalIdx);
-            }
-        }
-
-        function onPreviewHandleDragEnd() {
-            document.querySelectorAll('.preview-card-dragging, .preview-drop-target').forEach(el => {
-                el.classList.remove('preview-card-dragging', 'preview-drop-target');
-            });
-            previewDragSrcIndex = null;
-            setTimeout(() => { isDraggingCard = false; }, 50);
-        }
-
-        function handlePreviewCardClick(cardId) {
-            if (isDraggingCard) return;
-            if (state.quickPhotoMode) {
-                triggerQuickPhotoForCard(cardId);
-            } else {
-                openCardEditModal(cardId);
-            }
-        }
-
-        // 미리보기 카드 전용 손잡이(≡) 모바일 터치 이동 (스크롤과 완벽 분리)
-        let touchDragState = {
-            active: false,
-            fromIdx: null,
-            ghostEl: null,
-            targetIdx: null
-        };
-
-        function onPreviewHandleTouchStart(e, globalIdx) {
-            if (e.touches.length !== 1) return;
-            e.stopPropagation();
-            const touch = e.touches[0];
-            const cardEl = e.currentTarget.closest('[data-card-global-idx]');
-            if (!cardEl) return;
-
-            touchDragState.active = true;
-            touchDragState.fromIdx = globalIdx;
-            touchDragState.targetIdx = globalIdx;
-            isDraggingCard = true;
-
-            const rect = cardEl.getBoundingClientRect();
-            const ghost = cardEl.cloneNode(true);
-            ghost.classList.add('touch-drag-ghost');
-            ghost.style.width = rect.width + 'px';
-            ghost.style.height = rect.height + 'px';
-            ghost.style.left = touch.clientX + 'px';
-            ghost.style.top = touch.clientY + 'px';
-            document.body.appendChild(ghost);
-            touchDragState.ghostEl = ghost;
-
-            cardEl.classList.add('preview-card-dragging');
-            if (navigator.vibrate) navigator.vibrate(25);
-        }
-
-        function onPreviewHandleTouchMove(e) {
-            if (!touchDragState.active) return;
-            e.preventDefault();
-            e.stopPropagation();
-            const touch = e.touches[0];
-            if (touchDragState.ghostEl) {
-                touchDragState.ghostEl.style.left = touch.clientX + 'px';
-                touchDragState.ghostEl.style.top = touch.clientY + 'px';
-            }
-
-            document.querySelectorAll('.preview-drop-target').forEach(el => el.classList.remove('preview-drop-target'));
-            const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
-            const targetCard = elemBelow ? elemBelow.closest('[data-card-global-idx]') : null;
-            if (targetCard) {
-                const tIdx = parseInt(targetCard.getAttribute('data-card-global-idx'), 10);
-                if (!isNaN(tIdx) && tIdx !== touchDragState.fromIdx) {
-                    targetCard.classList.add('preview-drop-target');
-                    touchDragState.targetIdx = tIdx;
-                }
-            }
-        }
-
-        function onPreviewHandleTouchEnd(e) {
-            if (!touchDragState.active) return;
-            if (e) e.stopPropagation();
-            if (touchDragState.ghostEl) {
-                touchDragState.ghostEl.remove();
-                touchDragState.ghostEl = null;
-            }
-            document.querySelectorAll('.preview-card-dragging, .preview-drop-target').forEach(el => {
-                el.classList.remove('preview-card-dragging', 'preview-drop-target');
-            });
-
-            const { fromIdx, targetIdx } = touchDragState;
-            touchDragState.active = false;
-            touchDragState.fromIdx = null;
-            touchDragState.targetIdx = null;
-            setTimeout(() => { isDraggingCard = false; }, 60);
-
-            if (fromIdx !== null && targetIdx !== null && fromIdx !== targetIdx) {
-                reorderCardToIndex(fromIdx, targetIdx);
-            }
-        }
-
-        // 번호 뱃지 포맷팅 헬퍼
-        function formatBadgeNumber(zeroBasedIndex) {
-            const c = state.config;
-            const num = (c.startNumber ?? 1) + zeroBasedIndex;
-            const fmt = c.numberFormat || 'plain';
-            if (fmt === 'pad2') return String(num).padStart(2, '0');
-            if (fmt === 'pad3') return String(num).padStart(3, '0');
-            if (fmt === 'hash') return `#${num}`;
-            return String(num);
-        }
-
-        // 긴 이름 글자 크기 자동 축소(Auto-fit) 계산 헬퍼
-        function computeAutoTitleStyle(nameText, cols, fontScalePercent) {
-            const scale = (fontScalePercent || 100) / 100;
-            const basePx = cols >= 6 ? 10 : (cols === 5 ? 11.5 : (cols === 4 ? 13 : (cols === 3 ? 15 : 17)));
-            const len = (nameText || '').trim().length;
-
-            // 글자 길이에 따른 자동 축소 비율 (예: 6자 이하 100%, 10자 85%, 15자 이상 70%)
-            let lengthFactor = 1.0;
-            if (len > 16) lengthFactor = 0.68;
-            else if (len > 12) lengthFactor = 0.76;
-            else if (len > 9) lengthFactor = 0.85;
-            else if (len > 6) lengthFactor = 0.93;
-
-            const finalPx = Math.max(8, +(basePx * scale * lengthFactor).toFixed(1));
-            // 긴 이름은 줄바꿈을 허용하되 최대 2줄까지만 깔끔하게 표시
-            const wrapClass = len > 8 ? 'whitespace-normal break-keep line-clamp-2' : 'truncate';
-            return {
-                fontSizePx: finalPx,
-                wrapClass: wrapClass
-            };
-        }
-
-        // 우측 A4/A5 시트 페이지네이션 및 렌더링
-        function renderPreviewSheets() {
-            const c = state.config;
-            const container = document.getElementById('sheets-container');
-            const perPage = c.cols * c.rows;
-
-            // 최소 1페이지는 렌더링
-            const totalPages = Math.max(1, Math.ceil(state.cards.length / perPage));
-
-            document.getElementById('preview-spec-label').textContent =
-                `${c.paperSize} ${c.orientation === 'portrait' ? '세로' : '가로'} (${c.cols}×${c.rows})`;
-            document.getElementById('total-pages-label').textContent = totalPages;
-            document.getElementById('total-cards-label').textContent = state.cards.length;
-
-            let sheetsHTML = '';
-
-            for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
-                const start = pageIdx * perPage;
-                const pageCards = state.cards.slice(start, start + perPage);
-
-                // 헤더 표시 여부 결정
-                const showHeader = c.headerStyle !== 'none' && !(c.headerStyle === 'first-only' && pageIdx > 0);
-
-                // 헤더 HTML 구성
-                let headerHTML = '';
-                if (showHeader) {
-                    if (c.headerStyle === 'outline') {
-                        headerHTML = `
-                            <div class="mb-2.5 pb-2 border-b-2 flex items-end justify-between shrink-0" style="border-color: ${c.themeColor};">
-                                <div>
-                                    <h2 class="font-jua text-2xl leading-none" style="color: ${c.themeColor};">${escapeHtml(c.title)}</h2>
-                                </div>
-                                ${c.subtitle ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full" style="background-color: ${c.themeBg}; color: ${c.themeColor};">${escapeHtml(c.subtitle)}</span>` : ''}
-                            </div>
-                        `;
-                    } else {
-                        // banner 또는 first-only
-                        headerHTML = `
-                            <div class="mb-2.5 px-4 py-2.5 rounded-xl flex items-center justify-between text-white shrink-0 shadow-xs" style="background-color: ${c.themeColor};">
-                                <div class="flex items-center gap-2">
-                                    <span class="font-jua text-xl sm:text-2xl tracking-wide leading-none">${escapeHtml(c.title)}</span>
-                                </div>
-                                ${c.subtitle ? `<span class="text-xs font-bold bg-white/20 px-2.5 py-1 rounded-full backdrop-blur-xs">${escapeHtml(c.subtitle)}</span>` : ''}
-                            </div>
-                        `;
-                    }
-                }
-
-                // 카드 테두리/절취선 스타일
-                let cardBorderClass = 'border border-slate-200 rounded-xl bg-white shadow-2xs';
-                if (c.cardStyle === 'dashed') {
-                    cardBorderClass = 'border-2 border-dashed rounded-lg bg-white';
-                } else if (c.cardStyle === 'none') {
-                    cardBorderClass = 'border-0 rounded-lg bg-white';
-                }
-
-                const subFontSize = c.cols >= 5 ? 'text-[8.5px]' : (c.cols === 4 ? 'text-[10px]' : 'text-xs');
-
-                // 그리드 내 개별 카드 생성 (빈 슬롯 포함해 균일한 셀 크기 유지)
-                let gridCellsHTML = '';
-                for (let slot = 0; slot < perPage; slot++) {
-                    const card = pageCards[slot];
-                    const globalIdx = start + slot;
-
-                    if (card) {
-                        const accent = card.color || c.themeColor;
-                        const badgeLabel = formatBadgeNumber(globalIdx);
-                        const titleStyle = computeAutoTitleStyle(card.name, c.cols, c.fontScale);
-
-                        // 카드별 크롭(위치 X/Y 및 줌 배율) 스타일 계산
-                        const cx = card.cropX ?? 50;
-                        const cy = card.cropY ?? 50;
-                        const cz = card.cropZoom ?? 100;
-                        const effectiveFitClass = (cz > 100 || c.imgFit === 'cover') ? 'object-cover rounded-md' : 'object-contain';
-                        const imgInlineStyle = `object-position: ${cx}% ${cy}%;` + (cz > 100 ? ` transform: scale(${cz / 100}); transform-origin: ${cx}% ${cy}%;` : '');
-
-                        // 카드 테두리 색상 결정 (절취선은 인쇄 시 선명한 회색 점선, 실선은 테마 포인트 컬러)
-                        const borderInlineStyle = c.cardStyle === 'dashed'
-                            ? 'border-color: #94a3b8;'
-                            : (c.cardStyle === 'none' ? '' : `border-color: ${accent}45;`);
-
-                        gridCellsHTML += `
-                            <div data-card-global-idx="${globalIdx}"
-                                ondragover="onPreviewCardDragOver(event, ${globalIdx})"
-                                ondragleave="onPreviewCardDragLeave(event)"
-                                ondrop="onPreviewCardDrop(event, ${globalIdx})"
-                                onclick="handlePreviewCardClick('${card.id}')"
-                                class="relative flex flex-col overflow-hidden cursor-pointer select-none group transition hover:ring-2 hover:ring-blue-400 ${cardBorderClass}"
-                                style="${borderInlineStyle}">
-                                
-                                <!-- 트랙 / 세이펜 번호 뱃지 -->
-                                ${c.showNumber ? `
-                                    <span class="absolute top-1 left-1 z-10 text-[9px] font-bold px-1.5 py-0.2 rounded-full text-white leading-tight shadow-2xs pointer-events-none font-mono"
-                                        style="background-color: ${accent};">
-                                        ${badgeLabel}
-                                    </span>
-                                ` : ''}
-
-                                <!-- 전용 드래그 손잡이(≡) 및 빠른 이동 컨트롤 (스크롤과 분리) -->
-                                <div class="card-hover-controls absolute top-1 right-1 z-10 flex items-center gap-0.5 bg-slate-900/75 text-white text-[9px] px-1 py-0.5 rounded shadow-xs transition opacity-85 sm:opacity-0 sm:group-hover:opacity-100">
-                                    <button type="button" onclick="event.stopPropagation(); moveCard(${globalIdx}, -1)" ${globalIdx === 0 ? 'disabled' : ''} title="앞으로 이동" class="hidden sm:inline px-1 hover:text-blue-300 disabled:opacity-30">◀</button>
-                                    <span draggable="true"
-                                        ondragstart="onPreviewHandleDragStart(event, ${globalIdx})"
-                                        ondragend="onPreviewHandleDragEnd()"
-                                        ontouchstart="onPreviewHandleTouchStart(event, ${globalIdx})"
-                                        ontouchmove="onPreviewHandleTouchMove(event)"
-                                        ontouchend="onPreviewHandleTouchEnd(event)"
-                                        onclick="event.stopPropagation()"
-                                        title="손잡이를 끌어 순서 이동"
-                                        class="drag-handle-touch cursor-grab active:cursor-grabbing px-1 font-bold tracking-tighter text-[11px] leading-none">≡</span>
-                                    <button type="button" onclick="event.stopPropagation(); moveCard(${globalIdx}, 1)" ${globalIdx === state.cards.length - 1 ? 'disabled' : ''} title="뒤로 이동" class="hidden sm:inline px-1 hover:text-blue-300 disabled:opacity-30">▶</button>
-                                </div>
-
-                                <!-- 이미지 영역 (남은 공간 유동적 차지) -->
-                                <div class="flex-1 min-h-0 w-full flex items-center justify-center p-1.5 overflow-hidden bg-white pointer-events-none">
-                                    ${card.image
-                                        ? `<img src="${card.image}" draggable="false" class="w-full h-full ${effectiveFitClass}" style="${imgInlineStyle}">`
-                                        : `<div class="w-full h-full rounded-lg border border-dashed border-slate-200 flex items-center justify-center text-slate-300 text-[10px]">사진</div>`
-                                    }
-                                </div>
-
-                                <!-- 텍스트 하단 영역 (긴 이름 자동 축소 적용) -->
-                                <div class="px-1.5 py-1 text-center shrink-0 border-t border-slate-100 pointer-events-none" style="background-color: ${accent}0D;">
-                                    <div class="font-jua text-slate-800 leading-tight ${titleStyle.wrapClass}" style="font-size: ${titleStyle.fontSizePx}px;">
-                                        ${escapeHtml(card.name) || '&nbsp;'}
-                                    </div>
-                                    ${c.showSub && card.sub ? `
-                                        <div class="${subFontSize} text-slate-500 truncate leading-tight mt-0.5">
-                                            ${escapeHtml(card.sub)}
-                                        </div>
-                                    ` : ''}
-                                </div>
-                            </div>
-                        `;
-                    } else {
-                        // 빈 칸 (인쇄 시 깔끔하게 비워두거나 점선 가이드)
-                        gridCellsHTML += `
-                            <div onclick="addNewCard()" title="클릭하여 카드 추가"
-                                class="no-print border border-dashed border-slate-200/70 rounded-xl flex items-center justify-center text-slate-300 hover:border-blue-300 hover:text-blue-400 cursor-pointer transition">
-                                <span class="text-[10px]">+</span>
-                            </div>
-                        `;
-                    }
-                }
-
-                // 하단 푸터
-                const footerHTML = c.showFooter ? `
-                    <div class="mt-1.5 pt-1 flex items-center justify-between text-[10px] text-slate-400 shrink-0">
-                        <span>${escapeHtml(c.title)}</span>
-                        <span class="font-medium">${pageIdx + 1} / ${totalPages}</span>
-                    </div>
-                ` : '';
-
-                sheetsHTML += `
-                    <div class="print-sheet sheet-${c.paperSize}-${c.orientation}" style="padding: ${c.margin}mm;">
-                        ${headerHTML}
-                        <div class="flex-1 min-h-0 grid"
-                            style="grid-template-columns: repeat(${c.cols}, minmax(0, 1fr)); grid-template-rows: repeat(${c.rows}, minmax(0, 1fr)); gap: ${c.gap}px;">
-                            ${gridCellsHTML}
-                        </div>
-                        ${footerHTML}
-                    </div>
-                `;
-            }
-
-            container.innerHTML = sheetsHTML;
-        }
-
-        function escapeHtml(str) {
-            if (!str) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#039;');
-        }
-
-        // ==========================================
-        // 6. 줌(확대/축소) 및 내보내기 (JSON, PNG, PDF)
-        // ==========================================
         function adjustZoom(delta) {
-            state.zoom = Math.min(1.4, Math.max(0.35, +(state.zoom + delta).toFixed(2)));
+            state.zoom = Math.min(1.4, Math.max(0.32, +(state.zoom + delta).toFixed(2)));
             state.isFullZoom = state.zoom >= 0.95;
             applyZoom();
         }
 
         function fitZoomToScreen() {
             const wrapper = document.getElementById('preview-wrapper');
-            if (!wrapper) return;
-            const availableWidth = Math.max(280, wrapper.clientWidth - 32);
-            // A4 세로 기준 약 794px (96dpi)
+            const wrapperWidth = wrapper && wrapper.clientWidth > 100
+                ? wrapper.clientWidth
+                : (window.innerWidth > 900 ? window.innerWidth - 420 : window.innerWidth);
+            const availableWidth = Math.max(260, wrapperWidth - 32);
+
             const sheetPxWidth = state.config.paperSize === 'A4'
                 ? (state.config.orientation === 'portrait' ? 794 : 1123)
                 : (state.config.orientation === 'portrait' ? 559 : 794);
-            const ideal = Math.min(0.95, Math.max(0.38, +(availableWidth / sheetPxWidth).toFixed(2)));
+            const ideal = Math.min(0.92, Math.max(0.36, +(availableWidth / sheetPxWidth).toFixed(2)));
             state.zoom = ideal;
             state.isFullZoom = false;
             applyZoom();
@@ -2448,15 +961,19 @@
 
         function applyZoom() {
             const container = document.getElementById('sheets-container');
-            container.style.transform = `scale(${state.zoom})`;
-            document.getElementById('zoom-level-label').textContent = `${Math.round(state.zoom * 100)}%`;
+            if (container) {
+                container.style.transform = `scale(${state.zoom})`;
+            }
+            const label = document.getElementById('zoom-level-label');
+            if (label) {
+                label.textContent = `${Math.round(state.zoom * 100)}%`;
+            }
             const toggleBtn = document.getElementById('zoom-toggle-btn');
             if (toggleBtn) {
                 toggleBtn.textContent = state.isFullZoom ? '전체 맞춤' : '확대 보기';
             }
         }
 
-        // JSON 저장
         function exportJSON() {
             const dataStr = JSON.stringify(state, null, 2);
             const blob = new Blob([dataStr], { type: 'application/json' });
@@ -2469,7 +986,6 @@
             showToast('작업 파일(.json)이 저장되었습니다.');
         }
 
-        // JSON 불러오기
         function importJSON(event) {
             const file = event.target.files[0];
             if (!file) return;
@@ -2495,79 +1011,176 @@
             reader.readAsText(file);
         }
 
-        // 고해상도 PNG 내보내기 (첫 페이지 또는 전체 페이지 순차 다운로드)
-        async function exportPNG() {
-            const sheets = document.querySelectorAll('.print-sheet');
-            if (sheets.length === 0) return;
+        function cleanupGeneratedExports() {
+            generatedExportItems.forEach(item => {
+                if (item.blobUrl) {
+                    try { URL.revokeObjectURL(item.blobUrl); } catch (e) {}
+                }
+            });
+            generatedExportItems = [];
+        }
 
-            showToast('고해상도 PNG 이미지를 생성 중입니다...');
+        function closeImageExportModal() {
+            const modal = document.getElementById('image-export-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+            cleanupGeneratedExports();
+        }
+
+        function canvasToBlobAsync(canvas, type = 'image/png', quality = 0.95) {
+            return new Promise((resolve, reject) => {
+                if (!canvas.toBlob) {
+                    reject(new Error('toBlob 미지원'));
+                    return;
+                }
+                canvas.toBlob((blob) => {
+                    if (blob) resolve(blob);
+                    else reject(new Error('Blob 생성 실패'));
+                }, type, quality);
+            });
+        }
+
+        async function exportPNG() {
+            // 모바일에서 다른 탭을 보고 있었다면 미리보기 시트가 DOM에 정확히 렌더링되도록 보장
+            const sheets = document.querySelectorAll('.print-sheet');
+            if (sheets.length === 0) {
+                showToast('저장할 도감 페이지가 없습니다.');
+                return;
+            }
+
+            showToast('고해상도 도감 이미지를 생성 중입니다...');
+            cleanupGeneratedExports();
+
             const container = document.getElementById('sheets-container');
             const prevTransform = container.style.transform;
             container.style.transform = 'none';
 
+            // 캡처 시 우측 상단 드래그 핸들(≡)과 빈 점선 칸(+) 깔끔하게 숨김
+            const hoverControls = document.querySelectorAll('.card-hover-controls');
+            hoverControls.forEach(el => { el.dataset.prevDisplay = el.style.display; el.style.display = 'none'; });
+
             try {
+                const baseTitle = (state.config.title || '캐릭터도감').replace(/[\\/:*?"<>|]/g, '_');
+
                 for (let i = 0; i < sheets.length; i++) {
                     const canvas = await html2canvas(sheets[i], {
-                        scale: 2.5,
+                        scale: 2.2,
                         useCORS: true,
-                        backgroundColor: '#ffffff'
+                        allowTaint: false,
+                        backgroundColor: '#ffffff',
+                        logging: false
                     });
-                    const link = document.createElement('a');
-                    link.download = `${state.config.title || '도감'}_${i + 1}페이지.png`;
-                    link.href = canvas.toDataURL('image/png');
-                    link.click();
+
+                    const blob = await canvasToBlobAsync(canvas, 'image/png', 0.95);
+                    const blobUrl = URL.createObjectURL(blob);
+                    const fileName = sheets.length > 1
+                        ? `${baseTitle}_${i + 1}페이지.png`
+                        : `${baseTitle}.png`;
+
+                    let fileObj = null;
+                    try {
+                        fileObj = new File([blob], fileName, { type: 'image/png' });
+                    } catch (e) {
+                        fileObj = null;
+                    }
+
+                    generatedExportItems.push({
+                        pageNum: i + 1,
+                        totalPages: sheets.length,
+                        fileName,
+                        blob,
+                        blobUrl,
+                        fileObj
+                    });
                 }
-                showToast(`PNG 이미지(${sheets.length}장) 다운로드 완료!`);
+
+                renderImageExportModal();
+                showToast('이미지 생성 완료! 사진첩에 저장할 수 있습니다.');
             } catch (err) {
-                console.error(err);
+                console.error('이미지 생성 오류:', err);
                 showToast('이미지 생성 중 오류가 발생했습니다.');
             } finally {
+                hoverControls.forEach(el => { el.style.display = el.dataset.prevDisplay || ''; });
                 container.style.transform = prevTransform;
             }
         }
 
-        // 고해상도 PDF 다운로드
-        async function exportPDF() {
-            const sheets = document.querySelectorAll('.print-sheet');
-            if (sheets.length === 0) return;
+        function renderImageExportModal() {
+            const listEl = document.getElementById('exported-images-list');
+            const modal = document.getElementById('image-export-modal');
+            if (!listEl || !modal) return;
 
-            showToast('PDF 문서를 생성 중입니다. 잠시만 기다려주세요...');
-            const container = document.getElementById('sheets-container');
-            const prevTransform = container.style.transform;
-            container.style.transform = 'none';
+            listEl.innerHTML = generatedExportItems.map((item, idx) => `
+                <div class="bg-white rounded-2xl p-3.5 shadow-md border border-slate-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-700">
+                            📄 ${item.pageNum} / ${item.totalPages} 페이지 (${escapeHtml(item.fileName)})
+                        </span>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="shareExportedImage(${idx})"
+                                class="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold rounded-xl shadow-xs transition">
+                                <i data-lucide="share" class="w-3.5 h-3.5"></i>
+                                <span>사진첩에 바로 저장 / 공유</span>
+                            </button>
+                            <button type="button" onclick="downloadExportedBlob(${idx})"
+                                class="flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-xl border border-slate-300 transition">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                <span>파일로 다운로드</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl overflow-hidden border border-slate-300 bg-slate-100 flex justify-center">
+                        <img src="${item.blobUrl}" alt="${escapeHtml(item.fileName)}" class="savable-sheet-img w-full h-auto max-w-full block shadow-xs">
+                    </div>
+
+                    <p class="text-center text-[11px] text-slate-500">
+                        💡 위 이미지를 손가락으로 <strong class="text-slate-700">길게(꾹) 누르면</strong> 아이폰 기본 메뉴에서 <strong class="text-blue-600">[사진에 저장]</strong>을 바로 누를 수 있습니다.
+                    </p>
+                </div>
+            `).join('');
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            safeCreateIcons();
+        }
+
+        async function shareExportedImage(idx) {
+            const item = generatedExportItems[idx];
+            if (!item) return;
 
             try {
-                const { jsPDF } = window.jspdf;
-                const isPortrait = state.config.orientation === 'portrait';
-                const format = state.config.paperSize.toLowerCase(); // 'a4' or 'a5'
-                const pdf = new jsPDF({
-                    orientation: isPortrait ? 'p' : 'l',
-                    unit: 'mm',
-                    format: format
-                });
-
-                const pdfWidth = pdf.internal.pageSize.getWidth();
-                const pdfHeight = pdf.internal.pageSize.getHeight();
-
-                for (let i = 0; i < sheets.length; i++) {
-                    if (i > 0) pdf.addPage(format, isPortrait ? 'p' : 'l');
-                    const canvas = await html2canvas(sheets[i], {
-                        scale: 2.5,
-                        useCORS: true,
-                        backgroundColor: '#ffffff'
+                if (item.fileObj && navigator.canShare && navigator.canShare({ files: [item.fileObj] })) {
+                    await navigator.share({
+                        files: [item.fileObj],
+                        title: state.config.title || '캐릭터 도감'
                     });
-                    const imgData = canvas.toDataURL('image/jpeg', 0.95);
-                    pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                    showToast('공유 시트에서 [이미지 저장]을 선택하면 사진첩에 저장됩니다.');
+                    return;
                 }
-
-                pdf.save(`${state.config.title || '캐릭터도감'}.pdf`);
-                showToast('PDF 파일 다운로드가 완료되었습니다!');
             } catch (err) {
-                console.error(err);
-                showToast('PDF 생성 중 오류가 발생했습니다.');
-            } finally {
-                container.style.transform = prevTransform;
+                if (err && err.name === 'AbortError') return;
+                console.warn('Web Share API 미지원 또는 취소:', err);
             }
+
+            // Web Share API 미지원 브라우저(일부 PC 브라우저 등)에서는 Blob 다운로드로 자동 전환
+            showToast('이 브라우저에서는 이미지를 길게 눌러 저장하거나 파일로 다운로드하세요.');
+            downloadExportedBlob(idx);
+        }
+
+        function downloadExportedBlob(idx) {
+            const item = generatedExportItems[idx];
+            if (!item || !item.blobUrl) return;
+
+            const link = document.createElement('a');
+            link.href = item.blobUrl;
+            link.download = item.fileName;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast(`'${item.fileName}' 파일 다운로드를 시작했습니다.`);
         }
     </script>
 </body>
