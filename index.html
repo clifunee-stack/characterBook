@@ -48,14 +48,11 @@ body.m-swap .card{border:1.5px dashed #2563eb}
 .xbtn{position:absolute;top:-4px;right:-4px;width:18px;height:18px;border-radius:50%;color:#fff;border:1px solid #fff;font-size:11px;font-weight:900;display:none;align-items:center;justify-content:center;z-index:20}
 .x-del{background:#ef4444}.x-clr{background:#f59e0b}
 body.m-del .x-del,body.m-clr .card.has .x-clr{display:flex}
-
-/* 이미지 캡처 시 세로 늘어짐 완벽 방지 (1:1 정사각형 고정) */
 .pbox{width:100%;height:0;padding-bottom:100%;border-radius:3px;overflow:hidden;position:relative}
 .pbox input{position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;z-index:5}
 body.m-del .pbox input,body.m-swap .pbox input,body.m-clr .pbox input{display:none}
 .pbox img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;background:#fff}
 .plus{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:15px;color:rgba(0,0,0,.3);font-weight:800}
-
 .cname{width:100%;text-align:center;font-size:clamp(10px,2.7vw,13.5px);font-weight:800;color:#1f2937;padding:2px 1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none}
 .c6 .cname,.c7 .cname{font-size:clamp(8px,2.1vw,11px)}
 .cname.sm{font-size:clamp(7px,1.8vw,9.5px)}
@@ -155,8 +152,8 @@ body.m-del .pbox input,body.m-swap .pbox input,body.m-clr .pbox input{display:no
     <div class="cut" id="cut"><span>✂️ A4 1장 경계</span></div>
     <div>
       <div class="head">
-        <div class="badge" id="badge" contenteditable="true" title="영문 타이틀 수정">CHARACTER DICTIONARY</div>
-        <h1 id="title" contenteditable="true" title="도감 제목 수정">우리 아이 만화 캐릭터 도감</h1>
+        <div class="badge" id="badge" contenteditable="true">CHARACTER DICTIONARY</div>
+        <h1 id="title" contenteditable="true">우리 아이 만화 캐릭터 도감</h1>
       </div>
       <div class="grid c4" id="grid"></div>
     </div>
@@ -168,7 +165,7 @@ body.m-del .pbox input,body.m-swap .pbox input,body.m-clr .pbox input{display:no
 </div>
 
 <script>
-var KEY='dogam_v12',cols=4,den='normal',sDesc=false,hist=[],sel=null,G=document.getElementById('grid');
+var KEY='dogam_v13',cols=4,den='normal',sDesc=false,hist=[],sel=null,G=document.getElementById('grid');
 var DB={
   empty:{b:'CHARACTER DICTIONARY',t:'우리 아이 만화 캐릭터 도감',bc:'#7c3aed',tc:'#4c1d95',c:4,emp:true,
     l:['캐릭터 1','캐릭터 2','캐릭터 3','캐릭터 4','캐릭터 5','캐릭터 6','캐릭터 7','캐릭터 8','캐릭터 9','캐릭터 10','캐릭터 11','캐릭터 12'],
@@ -231,7 +228,7 @@ function snap(){
   }
   return{b:document.getElementById('badge').textContent,bc:document.getElementById('badge').style.backgroundColor,t:document.getElementById('title').textContent,tc:document.getElementById('title').style.color,m:document.getElementById('mark').textContent,c:cols,d:den,sd:sDesc,emp:document.getElementById('paper').classList.contains('is-empty'),list:arr};
 }
-function pushH(){try{hist.push(JSON.stringify(snap()));if(hist.length>12)hist.shift();document.getElementById('ubtn').disabled=!hist.length}catch(e){}}
+function pushH(){try{hist.push(JSON.stringify(snap()));if(hist.length>8)hist.shift();document.getElementById('ubtn').disabled=!hist.length}catch(e){}}
 function undo(){if(!hist.length)return;mode('');loadState(JSON.parse(hist.pop()));document.getElementById('ubtn').disabled=!hist.length;msg('↩️ 되돌리기 완료')}
 function loadState(d){
   document.getElementById('badge').textContent=d.b;if(d.bc)document.getElementById('badge').style.backgroundColor=d.bc;
@@ -300,15 +297,29 @@ function readImg(f,cb){
   r.onload=function(e){
     var im=new Image();
     im.onload=function(){
-      var cv=document.createElement('canvas'),m=360,w=im.width,h=im.height;
+      var cv=document.createElement('canvas'),m=260,w=im.width,h=im.height;
       if(w>m||h>m){if(w>h){h=Math.round(h*m/w);w=m}else{w=Math.round(w*m/h);h=m}}
-      cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);cb(cv.toDataURL('image/png'));
+      cv.width=w;cv.height=h;
+      var ctx=cv.getContext('2d');
+      ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);
+      ctx.drawImage(im,0,0,w,h);
+      cb(cv.toDataURL('image/jpeg',0.82));
     };
     im.src=e.target.result;
   };
   r.readAsDataURL(f);
 }
-function saveData(){try{localStorage.setItem(KEY,JSON.stringify(snap()));msg('💾 임시저장 완료')}catch(e){alert('용량 초과')}}
+function saveData(){
+  try{
+    ['character_dictionary_draft_v2','character_dictionary_draft_v3','dogam_v7','dogam_v11','dogam_v12'].forEach(function(k){localStorage.removeItem(k)});
+    var raw=JSON.stringify(snap());
+    localStorage.setItem(KEY,raw);
+    var kb=Math.round(raw.length/1024);
+    msg('💾 임시저장 완료 ('+kb+'KB)');
+  }catch(e){
+    alert('브라우저 저장 한도(약 5MB)를 초과했습니다. 사진을 조금 줄이거나 바로 [📸 이미지저장]을 눌러 앨범에 저장해 주세요!');
+  }
+}
 function setPreset(k,el){
   if(el){if(!confirm('도감을 변경할까요?'))return;pushH();var ts=document.querySelectorAll('.tab');for(var i=0;i<ts.length;i++)ts[i].classList.remove('on');el.classList.add('on')}
   mode('');var d=DB[k];
@@ -353,7 +364,7 @@ function savePDF(){
   setTimeout(function(){window.print();setTimeout(function(){for(var j=0;j<ps.length;j++)ps[j].style.visibility='visible'},500)},100);
 }
 window.onresize=calcA4;
-try{var sv=localStorage.getItem(KEY);if(sv){loadState(JSON.parse(sv));msg('💾 임시저장 불러옴')}else setPreset('empty',null)}catch(e){setPreset('empty',null)}
+try{var sv=localStorage.getItem(KEY)||localStorage.getItem('dogam_v12');if(sv){loadState(JSON.parse(sv));msg('💾 임시저장 불러옴')}else setPreset('empty',null)}catch(e){setPreset('empty',null)}
 </script>
 </body>
 </html>
